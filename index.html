@@ -195,6 +195,28 @@ td{text-align:right;padding:9px 8px;border-bottom:1px solid var(--line);white-sp
 .total{background:var(--surface);border:2px solid var(--ink);border-radius:6px;padding:14px 16px;display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .total b{font-family:var(--f-display);font-size:52px;line-height:.95;color:var(--accent);font-variant-numeric:tabular-nums}
 .total span{font-family:var(--f-display);font-size:20px;font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+.yr{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.mm{border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:8px 8px 10px;text-align:left;display:flex;flex-direction:column;gap:6px;min-width:0}
+.mm.cur{border:2px solid var(--ink)}
+.mm-h{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+.mm-h b{font-family:var(--f-display);font-size:16px;text-transform:uppercase;letter-spacing:.5px}
+.mm-h span{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.mg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
+.mg i{aspect-ratio:1;border-radius:4px;font-style:normal;font-size:9.5px;display:grid;place-items:center;color:var(--muted);font-variant-numeric:tabular-nums;background:var(--surface-2)}
+.mg i.x{background:none}
+.mg i.on{background:var(--accent);color:var(--on-accent);box-shadow:0 0 6px color-mix(in srgb,var(--accent) 65%,transparent)}
+.mg i.t{outline:1.5px solid var(--ink)}
+.ban{background:var(--surface);border:2px dashed var(--accent);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;font-size:14px}
+.arch{display:flex;flex-direction:column}
+.arow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:12px 2px;border-bottom:1px solid var(--line)}
+.arow:last-child{border-bottom:0}
+.arow .an{font-family:var(--f-display);font-weight:700;font-size:22px}
+.arow .ap{font-size:13px;color:var(--muted)}
+.arow .av{font-family:var(--f-display);font-weight:700;font-size:30px;color:var(--accent);font-variant-numeric:tabular-nums;text-align:right;grid-row:span 2}
+.arow .ab{grid-column:1/-1;height:8px;border-radius:4px;background:var(--surface-2);overflow:hidden}
+.arow .ab span{display:block;height:100%;background:var(--accent);border-radius:4px}
+.arow.live .av{color:var(--ink)}
+.danger{color:var(--danger)}
 @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -265,10 +287,11 @@ const longLabel=k=>cap(dateOf(k).toLocaleDateString("fr-FR",{weekday:"long",day:
 function defaultMeal(){const h=new Date().getHours()+new Date().getMinutes()/60;return h<10.5?"pdj":h<15?"dej":h<18.5?"col":"din"}
 
 /* ---------- état ---------- */
-function defaults(){return{settings:{goals:{kcal:3100,p:135,g:450,f:85,w:3000},goalsSet:true,custom:[],favs:[],preset:1},days:{},train:{}}}
+function defaults(){return{settings:{goals:{kcal:3100,p:135,g:450,f:85,w:3000},goalsSet:true,custom:[],favs:[],preset:1},days:{},train:{},trainMeta:{start:null,archive:[]}}}
 function normSettings(s){const d=defaults().settings;s=s||{};return{goals:Object.assign({},d.goals,s.goals||{}),goalsSet:!!s.goalsSet,custom:Array.isArray(s.custom)?s.custom:[],favs:Array.isArray(s.favs)?s.favs:[],preset:s.preset||0}}
+function normTM(t){t=t||{};return{start:t.start||null,archive:Array.isArray(t.archive)?t.archive:[]}}
 const PRESET={id:1,goals:{kcal:3100,p:135,g:450,f:85,w:3000}};
-function load(){try{const r=JSON.parse(localStorage.getItem(LS)||"null");if(r&&r.settings){const st={settings:normSettings(r.settings),days:r.days||{},train:r.train||{}};
+function load(){try{const r=JSON.parse(localStorage.getItem(LS)||"null");if(r&&r.settings){const st={settings:normSettings(r.settings),days:r.days||{},train:r.train||{},trainMeta:normTM(r.trainMeta)};
   if(st.settings.preset<PRESET.id){st.settings.goals=Object.assign({},PRESET.goals);st.settings.goalsSet=true;st.settings.preset=PRESET.id;try{localStorage.setItem(LS,JSON.stringify(st))}catch(e){}}
   return st}}catch(e){}return defaults()}
 let S=load();
@@ -537,28 +560,99 @@ function renderIA(){
 }
 
 /* ---------- ENTRAÎNEMENT ---------- */
-let calM=null;
+let calM=null,calY=null,tView="year",closeArmed=false;
+const MOIS=["Janv.","Févr.","Mars","Avr.","Mai","Juin","Juil.","Août","Sept.","Oct.","Nov.","Déc."];
 function toggleTrain(k){if(k>todayKey())return;if(S.train[k])delete S.train[k];else S.train[k]=true;cache()}
+const trainKeys=()=>Object.keys(S.train).filter(k=>S.train[k]).sort();
+function liveTotal(){const st=S.trainMeta.start;return trainKeys().filter(k=>!st||k>=st).length}
+function shortDate(k){return dateOf(k).toLocaleDateString("fr-FR",{day:"numeric",month:"short",year:"numeric"})}
+function periodLabel(from,to){const y1=from.slice(0,4),y2=to.slice(0,4);return y1===y2?y1:y1+"–"+y2}
+function closePlan(){
+  const t0=todayKey(),ks=trainKeys(),st=S.trainMeta.start,from=st||(ks[0]||t0),fy=Number(from.slice(0,4));
+  if(fy<Number(t0.slice(0,4))){const to=fy+"-12-31";return{from,to,label:String(fy),total:ks.filter(k=>k>=from&&k<=to).length,next:(fy+1)+"-01-01"}}
+  return{from,to:t0,label:t0.slice(0,4),total:liveTotal(),next:addDays(t0,1)};
+}
+function closeYear(){
+  const c=closePlan(),st=S.trainMeta.start;
+  S.trainMeta.archive.push({label:c.label,total:c.total,from:c.from,to:c.to,closedAt:new Date().toISOString(),prevStart:st});
+  S.trainMeta.start=c.next;cache();
+}
+function undoClose(){const a=S.trainMeta.archive.pop();if(!a)return;S.trainMeta.start=a.prevStart||null;cache()}
+function trainHead(){
+  return`<h1>Entraînement</h1><div class="seg" id="tSeg"><button data-v="year" aria-pressed="${tView!=="arch"}">Calendrier</button><button data-v="arch" aria-pressed="${tView==="arch"}">Bilans</button></div>`;
+}
+function bindHead(){document.querySelectorAll("#tSeg button").forEach(b=>b.onclick=()=>{tView=b.dataset.v;closeArmed=false;renderTrain();window.scrollTo(0,0)})}
+function totalBox(){const st=S.trainMeta.start;return`<div class="total"><div><span>Jours d’entraînement au total</span><div class="small muted" style="margin-top:4px">${st?"Depuis le "+esc(shortDate(st)):"Depuis le début"}</div></div><b>${fmt(liveTotal())}</b></div>`}
+function newYearBanner(){
+  const t0=todayKey(),ks=trainKeys(),st=S.trainMeta.start;const from=st||ks[0];
+  if(!from||from.slice(0,4)>=t0.slice(0,4)||!liveTotal())return"";
+  return`<div class="ban"><b>Nouvelle année : ${t0.slice(0,4)} a commencé.</b><span>Clôture ${esc(from.slice(0,4))} pour ranger ton total dans les bilans et remettre le compteur à zéro.</span><button class="primary" id="banClose" style="font-size:17px;padding:10px">Clôturer ${esc(from.slice(0,4))}</button></div>`;
+}
 function renderTrain(){
+  const t0=todayKey();if(!calY)calY=Number(t0.slice(0,4));
+  if(tView==="month")return renderMonth();
+  if(tView==="arch")return renderArch();
+  let months="";
+  for(let m=1;m<=12;m++){
+    const mk=calY+"-"+z(m),first=new Date(calY,m-1,1),n=new Date(calY,m,0).getDate(),lead=(first.getDay()+6)%7;
+    let g="",cnt=0;for(let i=0;i<lead;i++)g+=`<i class="x"></i>`;
+    for(let d=1;d<=n;d++){const k=mk+"-"+z(d),on=!!S.train[k];if(on)cnt++;g+=`<i class="${on?"on":""}${k===t0?" t":""}">${d}</i>`}
+    months+=`<button class="mm${mk===t0.slice(0,7)?" cur":""}" data-m="${mk}" aria-label="${esc(cap(first.toLocaleDateString("fr-FR",{month:"long",year:"numeric"})))}, ${cnt} séance${cnt>1?"s":""}"><div class="mm-h"><b>${MOIS[m-1]}</b><span>${cnt?cnt+" j":""}</span></div><div class="mg">${g}</div></button>`;
+  }
+  const yTot=trainKeys().filter(k=>k.startsWith(calY+"-")).length;
+  $("#app").innerHTML=trainHead()+newYearBanner()+`
+  <section class="card" style="display:flex;flex-direction:column;gap:12px">
+    <div class="cal-nav"><button class="iconbtn" id="yPrev" aria-label="Année précédente">‹</button><h2>${calY}</h2><button class="iconbtn" id="yNext" aria-label="Année suivante" ${calY>=Number(t0.slice(0,4))?"disabled":""}>›</button></div>
+    <div class="yr">${months}</div>
+    <p class="small muted" style="margin:0">${yTot} jour${yTot>1?"s":""} d’entraînement en ${calY}. Touche un mois pour l’ouvrir et corriger un jour.</p>
+  </section>`+totalBox();
+  bindHead();
+  $("#yPrev").onclick=()=>{calY--;renderTrain()};$("#yNext").onclick=()=>{if(calY<Number(t0.slice(0,4))){calY++;renderTrain()}};
+  document.querySelectorAll(".mm[data-m]").forEach(b=>b.onclick=()=>{calM=b.dataset.m;tView="month";renderTrain();window.scrollTo(0,0)});
+  const bc=$("#banClose");if(bc)bc.onclick=()=>{tView="arch";closeArmed=true;renderTrain()};
+}
+function renderMonth(){
   const t0=todayKey();if(!calM)calM=t0.slice(0,7);
   const [y,m]=calM.split("-").map(Number);const first=new Date(y,m-1,1);const nDays=new Date(y,m,0).getDate();const lead=(first.getDay()+6)%7;
   const title=cap(first.toLocaleDateString("fr-FR",{month:"long",year:"numeric"}));
-  const total=Object.keys(S.train).filter(k=>S.train[k]).length;
-  let cells=["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"].map(d=>`<div class="wd">${d}</div>`).join("");
+  let cells=["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"].map(d=>`<div class="wd">${d}</div>`).join(""),cnt=0;
   for(let i=0;i<lead;i++)cells+=`<div class="cd empty" aria-hidden="true"></div>`;
-  for(let d=1;d<=nDays;d++){const k=calM+"-"+z(d);const on=!!S.train[k];
+  for(let d=1;d<=nDays;d++){const k=calM+"-"+z(d);const on=!!S.train[k];if(on)cnt++;
     cells+=`<button class="cd${on?" on":""}${k===t0?" today":""}" data-k="${k}" ${k>t0?"disabled":""} aria-pressed="${on}" aria-label="${esc(longLabel(k))}${on?", séance faite":""}">${d}</button>`}
   const thisMonth=t0.slice(0,7);
-  $("#app").innerHTML=`<h1>Entraînement</h1>
+  $("#app").innerHTML=trainHead()+`
+  <button class="linkbtn" id="backYear" style="align-self:flex-start">‹ Retour à l’année ${y}</button>
   <section class="card" style="display:flex;flex-direction:column;gap:12px">
     <div class="cal-nav"><button class="iconbtn" id="calPrev" aria-label="Mois précédent">‹</button><h2>${esc(title)}</h2><button class="iconbtn" id="calNext" aria-label="Mois suivant" ${calM>=thisMonth?"disabled":""}>›</button></div>
     <div class="cal">${cells}</div>
-    <p class="small muted" style="margin:0">Touche un jour pour l’allumer ou l’éteindre si tu as oublié le bouton.</p>
-  </section>
-  <div class="total"><span>Jours d’entraînement au total</span><b>${fmt(total)}</b></div>`;
-  const shift=n=>{const d=new Date(y,m-1+n,1);calM=d.getFullYear()+"-"+z(d.getMonth()+1);renderTrain()};
+    <p class="small muted" style="margin:0">${cnt} jour${cnt>1?"s":""} ce mois-ci. Touche un jour pour l’allumer ou l’éteindre.</p>
+  </section>`+totalBox();
+  bindHead();
+  const shift=n=>{const d=new Date(y,m-1+n,1);calM=d.getFullYear()+"-"+z(d.getMonth()+1);calY=d.getFullYear();renderMonth()};
   $("#calPrev").onclick=()=>shift(-1);$("#calNext").onclick=()=>{if(calM<thisMonth)shift(1)};
-  document.querySelectorAll(".cd[data-k]").forEach(b=>b.onclick=()=>{toggleTrain(b.dataset.k);renderTrain()});
+  $("#backYear").onclick=()=>{calY=y;tView="year";renderTrain()};
+  document.querySelectorAll(".cd[data-k]").forEach(b=>b.onclick=()=>{toggleTrain(b.dataset.k);renderMonth()});
+}
+function renderArch(){
+  const t0=todayKey(),st=S.trainMeta.start,ks=trainKeys(),arch=S.trainMeta.archive,live=liveTotal();
+  const from=st||ks[0]||t0,cp=closePlan();
+  const rows=[{label:t0.slice(0,4)+(st&&st.slice(0,4)<t0.slice(0,4)?"":"")+" (en cours)",total:live,from,to:t0,live:true}].concat(arch.slice().reverse());
+  const max=Math.max(1,...rows.map(r=>r.total));
+  const list=rows.map(r=>`<div class="arow${r.live?" live":""}"><div class="an">${esc(r.label)}</div><div class="av">${fmt(r.total)}</div><div class="ap">${r.live?(st?"Depuis le "+esc(shortDate(st)):"Depuis le début"):"Du "+esc(shortDate(r.from))+" au "+esc(shortDate(r.to))}</div><div class="ab"><span style="width:${r.total/max*100}%"></span></div></div>`).join("");
+  const last=arch[arch.length-1];
+  $("#app").innerHTML=trainHead()+`
+  <section class="card"><h2>Bilans par année</h2><p class="small muted" style="margin:4px 0 6px">Nombre de jours d’entraînement par période. La barre compare les années entre elles.</p><div class="arch">${list}</div></section>
+  <section class="card" style="display:flex;flex-direction:column;gap:10px"><h2>Clôturer l’année</h2>
+    <p class="small muted" style="margin:0">Range le total de ${esc(cp.label)} (${fmt(cp.total)} jour${cp.total>1?"s":""}) dans les bilans et remet le compteur à zéro${cp.next===addDays(t0,1)?" à partir de demain":" à partir du "+esc(shortDate(cp.next))}. Tes jours allumés restent dans le calendrier.</p>
+    ${closeArmed?`<div class="hint"><span>Confirmer la clôture de ${esc(cp.label)} avec ${fmt(cp.total)} jour${cp.total>1?"s":""} ?</span><span class="btnrow"><button class="ghost" id="clNo">Annuler</button><button class="primary" id="clYes" style="font-size:17px;padding:9px 14px">Clôturer</button></span></div>`
+      :`<button class="ghost" id="clArm" ${cp.total?"":"disabled"}>Clôturer et remettre à zéro</button>`}
+    ${last?`<button class="linkbtn danger" id="undo" style="align-self:flex-start">Annuler la dernière clôture (${esc(last.label)})</button>`:""}
+  </section>`;
+  bindHead();
+  const arm=$("#clArm");if(arm)arm.onclick=()=>{closeArmed=true;renderArch()};
+  const no=$("#clNo");if(no)no.onclick=()=>{closeArmed=false;renderArch()};
+  const yes=$("#clYes");if(yes)yes.onclick=()=>{closeYear();closeArmed=false;renderArch();toast("Année clôturée, compteur remis à zéro")};
+  const u=$("#undo");if(u)u.onclick=()=>{undoClose();renderArch();toast("Clôture annulée")};
 }
 
 /* ---------- HISTORIQUE ---------- */
@@ -651,7 +745,7 @@ function renderSettings(){
       const n=Object.keys(d.days||{}).length;
       $("#impConfirm").innerHTML=`<div class="hint"><span>Remplacer tes données actuelles par cette sauvegarde (${n} jour${n>1?"s":""}) ?</span><span class="btnrow"><button class="ghost" id="impNo">Annuler</button><button class="primary" id="impYes" style="font-size:17px;padding:9px 14px">Remplacer</button></span></div>`;
       $("#impNo").onclick=()=>{$("#impConfirm").innerHTML=""};
-      $("#impYes").onclick=()=>{S={settings:normSettings(d.settings),days:d.days||{},train:d.train||{}};cache();toast("Sauvegarde importée");renderSettings()};
+      $("#impYes").onclick=()=>{S={settings:normSettings(d.settings),days:d.days||{},train:d.train||{},trainMeta:normTM(d.trainMeta)};cache();toast("Sauvegarde importée");renderSettings()};
     };
     r.readAsText(f);
   };
