@@ -233,6 +233,9 @@ td{text-align:right;padding:9px 8px;border-bottom:1px solid var(--line);white-sp
 .waterrow .lb{font-family:var(--f-display);font-weight:700;font-size:13px;letter-spacing:2px;color:var(--muted)}
 .tabs{background:#000!important}
 .tabs button[aria-selected="true"]{color:var(--accent)!important}
+.scanbox{position:relative}
+.scanbox video{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:14px;background:#000;max-width:100%}
+.scanline{position:absolute;left:10%;right:10%;top:50%;height:2px;background:var(--accent);box-shadow:0 0 12px var(--accent);border-radius:2px}
 @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -304,7 +307,7 @@ function defaultMeal(){const h=new Date().getHours()+new Date().getMinutes()/60;
 
 /* ---------- état ---------- */
 function defaults(){return{settings:{goals:{kcal:3100,p:135,g:450,f:85,w:3000},goalsSet:true,custom:[],favs:[],preset:1},days:{},train:{},trainMeta:{start:null,archive:[]}}}
-function normSettings(s){const d=defaults().settings;s=s||{};return{goals:Object.assign({},d.goals,s.goals||{}),goalsSet:!!s.goalsSet,custom:Array.isArray(s.custom)?s.custom:[],favs:Array.isArray(s.favs)?s.favs:[],preset:s.preset||0}}
+function normSettings(s){const d=defaults().settings;s=s||{};return{goals:Object.assign({},d.goals,s.goals||{}),goalsSet:!!s.goalsSet,custom:Array.isArray(s.custom)?s.custom:[],favs:Array.isArray(s.favs)?s.favs:[],scanned:(s.scanned&&typeof s.scanned==="object")?s.scanned:{},preset:s.preset||0}}
 function normTM(t){t=t||{};return{start:t.start||null,archive:Array.isArray(t.archive)?t.archive:[]}}
 const PRESET={id:1,goals:{kcal:3100,p:135,g:450,f:85,w:3000}};
 function load(){try{const r=JSON.parse(localStorage.getItem(LS)||"null");if(r&&r.settings){const st={settings:normSettings(r.settings),days:r.days||{},train:r.train||{},trainMeta:normTM(r.trainMeta)};
@@ -423,7 +426,7 @@ function openSheet(meal){
     <div class="sh-top">
       <div class="sh-row"><div><div class="eyebrow">Ajouter à · ${esc(relLabel(cur))}</div><div class="small muted" id="addedNote">&nbsp;</div></div><button class="ghost" id="shClose">Terminé</button></div>
       <div class="seg" id="mealSeg">${MEALS.map(([k,l])=>`<button data-m="${k}" aria-pressed="${k===meal}">${l}</button>`).join("")}</div>
-      <div class="seg" id="modeSeg">${[["fav","Favoris"],["base","Base"],["man","Manuel"]].map(([k,l])=>`<button data-mode="${k}" aria-pressed="${k===sh.mode}">${l}</button>`).join("")}</div>
+      <div class="seg" id="modeSeg">${[["fav","Favoris"],["scan","Scanner"],["base","Base"],["man","Manuel"]].map(([k,l])=>`<button data-mode="${k}" aria-pressed="${k===sh.mode}">${l}</button>`).join("")}</div>
     </div>
     <div class="sh-body" id="shBody"></div>
   </div></div>`;
@@ -453,7 +456,77 @@ function openFavSheet(mk){
     S.settings.favs.push({id:"f"+uid(),n,meal:mk,items});persist("settings");closeSheet();toast("Favori enregistré : "+n)};
   $("#favSave").onclick=save;inp.onkeydown=e=>{if(e.key==="Enter")save()};
 }
-function closeSheet(){if(sh&&sh.ia.ctl)sh.ia.ctl.abort();sh=null;$("#sheetRoot").innerHTML="";document.body.style.overflow=""}
+/* ---------- SCAN CODE-BARRES ---------- */
+let scanStream=null,scanTimer=null;
+function stopScan(){clearTimeout(scanTimer);scanTimer=null;if(scanStream){scanStream.getTracks().forEach(t=>t.stop());scanStream=null}}
+function renderScan(b){
+  const st=sh.scan||(sh.scan={state:"idle"});
+  if(st.state==="product"){
+    const x=st.p;
+    b.innerHTML=`<div class="small muted">Produit trouvé${x.fromCache?" (déjà scanné)":""} · valeurs pour 100 ${esc(x.u)} : <b style="color:var(--ink)">${fmt(x.k)} kcal</b> · <span class="pg">${fmt1(x.p)} P</span> · <span class="cg">${fmt1(x.g)} G</span> · <span class="fg">${fmt1(x.f)} L</span></div>
+      <div class="eyebrow" style="font-weight:700">Quelle quantité vas-tu prendre ?</div>
+      ${x.pkg?`<div class="small muted">Paquet entier : ${fmt(x.pkg)} ${esc(x.u)}${x.pc?` · 1 portion = ${fmt(x.pc[1])} ${esc(x.u)}`:""}</div>`:x.pc?`<div class="small muted">1 portion = ${fmt(x.pc[1])} ${esc(x.u)}</div>`:""}
+      <div id="selBox"></div>
+      ${x.pkg?`<button class="ghost" id="allPkg">Tout le paquet (${fmt(x.pkg)} ${esc(x.u)})</button>`:""}
+      <button class="linkbtn" id="rescan" style="align-self:flex-start">Scanner un autre produit</button>`;
+    sh.sel={f:{id:"s"+x.code,n:x.n,k:x.k,p:x.p,g:x.g,f:x.f,u:x.u,pc:x.pc},unit:x.pc?"pc":"g",qty:x.pc?1:100};
+    renderSel();
+    const ap=$("#allPkg");if(ap)ap.onclick=()=>{sh.sel.unit="g";sh.sel.qty=x.pkg;renderSel()};
+    $("#rescan").onclick=()=>{sh.sel=null;sh.scan={state:"idle"};renderSheetBody();startScan()};
+    return;
+  }
+  const hasDet="BarcodeDetector" in window;
+  b.innerHTML=`<div class="scanbox"><video id="scanV" playsinline muted hidden></video><div class="scanline" id="scanLine" hidden></div></div>
+    <div class="small muted" id="scanMsg">${hasDet?"Vise le code-barres du produit. L’appli trouve seule les calories, protéines, glucides et lipides.":"Ton téléphone ne sait pas lire les codes-barres avec la caméra. Tape le code à la main."}</div>
+    ${hasDet?`<button class="primary" id="scanGo">Ouvrir la caméra</button>`:""}
+    <div class="field"><label for="bcIn">Ou tape le code-barres (les chiffres sous les barres)</label><div class="qtyrow"><input class="inp" id="bcIn" inputmode="numeric" autocomplete="off" placeholder="3017620422003"><button class="ghost" id="bcGo">Chercher</button></div></div>
+    <div class="err" id="scanErr">${st.err?esc(st.err):""}</div>
+    ${st.notFound?`<button class="ghost" id="toMan">Saisir ce produit à la main</button>`:""}`;
+  const go=$("#scanGo");if(go)go.onclick=startScan;
+  const look=()=>lookup($("#bcIn").value);$("#bcGo").onclick=look;$("#bcIn").onkeydown=e=>{if(e.key==="Enter")look()};
+  const tm=$("#toMan");if(tm)tm.onclick=()=>{sh.mode="man";$("#modeSeg").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",String(x.dataset.mode==="man")));renderSheetBody()};
+}
+function scanSay(m,isErr){const el=$(isErr?"#scanErr":"#scanMsg");if(el)el.textContent=m}
+async function startScan(){
+  if(!sh||sh.mode!=="scan")return;
+  sh.scan={state:"idle"};$("#scanErr").textContent="";
+  if(!("BarcodeDetector" in window)){scanSay("Ton téléphone ne sait pas lire les codes-barres avec la caméra. Tape le code à la main.",true);return}
+  let det;try{det=new BarcodeDetector({formats:["ean_13","ean_8","upc_a","upc_e"]})}catch(e){scanSay("Lecture des codes-barres indisponible. Tape le code à la main.",true);return}
+  try{scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false})}
+  catch(e){scanSay("Accès à la caméra refusé. Autorise la caméra pour Chrome dans les réglages du téléphone, ou tape le code à la main.",true);return}
+  if(!sh||sh.mode!=="scan"){stopScan();return}
+  const v=$("#scanV");v.srcObject=scanStream;v.hidden=false;$("#scanLine").hidden=false;const g=$("#scanGo");if(g)g.hidden=true;
+  try{await v.play()}catch(e){}
+  scanSay("Vise le code-barres, bien à plat et éclairé.");
+  const tick=async()=>{if(!scanStream)return;
+    try{const r=await det.detect(v);if(r&&r.length&&r[0].rawValue){const code=r[0].rawValue;stopScan();try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}lookup(code);return}}catch(e){}
+    scanTimer=setTimeout(tick,180)};
+  tick();
+}
+async function lookup(raw){
+  const code=String(raw||"").replace(/\D/g,"");
+  if(code.length<8){scanSay("Code-barres incomplet : il faut au moins 8 chiffres.",true);return}
+  const known=(S.settings.scanned||{})[code];
+  if(known){sh.scan={state:"product",p:Object.assign({fromCache:true},known)};renderSheetBody();return}
+  scanSay("Recherche du produit "+code+"…");scanSay("",true);
+  let j=null;
+  try{const r=await fetch("https://world.openfoodfacts.org/api/v2/product/"+code+".json?fields=product_name,product_name_fr,brands,nutriments,serving_quantity,product_quantity,quantity");j=await r.json()}
+  catch(e){if(sh&&sh.mode==="scan"){sh.scan={state:"idle",err:"Recherche impossible. Vérifie ta connexion internet et réessaie."};renderSheetBody()}return}
+  if(!sh||sh.mode!=="scan")return;
+  const pr=j&&j.status===1&&j.product;
+  if(!pr){sh.scan={state:"idle",notFound:true,err:"Produit "+code+" introuvable dans Open Food Facts. Tu peux le saisir à la main avec l’étiquette."};renderSheetBody();return}
+  const n=pr.nutriments||{},nb=v=>{const x=parseFloat(v);return isFinite(x)?x:NaN};
+  let k=nb(n["energy-kcal_100g"]);if(!isFinite(k)&&isFinite(nb(n["energy_100g"])))k=nb(n["energy_100g"])/4.184;
+  const P=nb(n["proteins_100g"]),G=nb(n["carbohydrates_100g"]),Fa=nb(n["fat_100g"]);
+  if(!isFinite(k)&&!isFinite(P)){sh.scan={state:"idle",notFound:true,err:"Produit trouvé, mais sans valeurs nutritionnelles. Saisis-le à la main avec l’étiquette."};renderSheetBody();return}
+  const name=(pr.product_name_fr||pr.product_name||"Produit "+code).trim(),brand=(pr.brands||"").split(",")[0].trim();
+  const u=/\b\d+(?:[.,]\d+)?\s*(ml|cl|l)\b/i.test(pr.quantity||"")?"ml":"g";
+  const sq=nb(pr.serving_quantity),pq=nb(pr.product_quantity);
+  const x={code,n:(name+(brand&&!name.toLowerCase().includes(brand.toLowerCase())?" · "+brand:"")).slice(0,80),k:isFinite(k)?Math.round(k):0,p:isFinite(P)?P:0,g:isFinite(G)?G:0,f:isFinite(Fa)?Fa:0,u,pc:sq>0?["portion",Math.round(sq)]:null,pkg:pq>0?Math.round(pq):null};
+  S.settings.scanned=S.settings.scanned||{};S.settings.scanned[code]=x;persist("settings");
+  sh.scan={state:"product",p:x};renderSheetBody();
+}
+function closeSheet(){stopScan();if(sh&&sh.ia.ctl)sh.ia.ctl.abort();sh=null;$("#sheetRoot").innerHTML="";document.body.style.overflow=""}
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&sh)closeSheet()});
 function addEntry(e){
   const d=S.days[cur]||(S.days[cur]={entries:[],water:0});
@@ -465,7 +538,8 @@ function addEntry(e){
 function commit(){persist("d-"+cur);renderDay()}
 
 function renderSheetBody(){
-  const b=$("#shBody");
+  const b=$("#shBody");stopScan();
+  if(sh.mode==="scan"){renderScan(b);return}
   if(sh.mode==="fav"){
     const fv=S.settings.favs;
     b.innerHTML=fv.length?`<div class="small muted">Touche un repas pour ajouter tous ses aliments au repas choisi en haut.</div><div class="flist">${fv.map(x=>{const t=tot({entries:x.items});return`<button class="fitem" data-fv="${x.id}"><span class="fn">${esc(x.n)}<br><span class="small muted" style="font-weight:400">${x.items.map(i=>esc(i.name)).join(", ")}</span></span><span class="fv">${fmt(t.kcal)} kcal<br><span class="pg">${fmt(t.p)} P</span> · <span class="cg">${fmt(t.g)} G</span> · <span class="fg">${fmt(t.f)} L</span></span></button>`}).join("")}</div>`
@@ -499,14 +573,15 @@ function renderSheetBody(){
     };
   }
 }
-function allFoods(){return S.settings.custom.map(c=>({id:c.id,n:c.n,custom:true,q:c.q,k:c.k,p:c.p,g:c.g,f:c.f||0})).concat(FOODS)}
+function scannedFoods(){return Object.values(S.settings.scanned||{}).map(x=>({id:"s"+x.code,n:x.n,k:x.k,p:x.p,g:x.g,f:x.f,u:x.u||"g",pc:x.pc||null,scanned:true}))}
+function allFoods(){return S.settings.custom.map(c=>({id:c.id,n:c.n,custom:true,q:c.q,k:c.k,p:c.p,g:c.g,f:c.f||0})).concat(scannedFoods(),FOODS)}
 function renderFList(){
   const q=norm(sh.q.trim());const all=allFoods().filter(f=>!q||q.split(/\s+/).every(w=>norm(f.n).includes(w)));
   const box=$("#fList");if(!box)return;
   if(!all.length){box.innerHTML=`<div class="card small muted">Aucun aliment trouvé. Ajoute-le avec l’onglet <b>Manuel</b>.</div>`;return}
-  const cust=all.filter(f=>f.custom),base=all.filter(f=>!f.custom);
+  const cust=all.filter(f=>f.custom),scn=all.filter(f=>f.scanned),base=all.filter(f=>!f.custom&&!f.scanned);
   const row=f=>`<button class="fitem" data-f="${f.id}"><span class="fn">${esc(f.n)}</span><span class="fv">${f.custom?`${fmt(f.k)} kcal · ${fmt1(f.p)} P · ${fmt1(f.g)} G · ${fmt1(f.f||0)} L<br>par ${esc(f.q)}`:`${fmt(f.k)} kcal · ${fmt1(f.p)} P · ${fmt1(f.g)} G · ${fmt1(f.f||0)} L<br>pour 100 ${f.u}`}</span></button>`;
-  box.innerHTML=`<div class="flist">${cust.length?`<div class="ftag">Mes aliments</div>${cust.map(row).join("")}`:""}${base.length?`<div class="ftag">Base</div>${base.map(row).join("")}`:""}</div>`;
+  box.innerHTML=`<div class="flist">${cust.length?`<div class="ftag">Mes aliments</div>${cust.map(row).join("")}`:""}${scn.length?`<div class="ftag">Produits scannés</div>${scn.map(row).join("")}`:""}${base.length?`<div class="ftag">Base</div>${base.map(row).join("")}`:""}</div>`;
   box.querySelectorAll("[data-f]").forEach(x=>x.onclick=()=>{
     const f=allFoods().find(y=>y.id===x.dataset.f);
     sh.sel={f,unit:f.custom?"portion":f.pc?"pc":"g",qty:f.custom?1:f.pc?1:100};
@@ -530,8 +605,8 @@ function renderSel(){
   $("#qty").oninput=e=>{sh.sel.qty=num(e.target.value);upd()};
   $("#qty").onkeydown=e=>{if(e.key==="Enter")$("#selAdd").click()};
   const us=$("#uSeg");if(us)us.querySelectorAll("button").forEach(b=>b.onclick=()=>{sh.sel.unit=b.dataset.u;sh.sel.qty=b.dataset.u==="pc"?1:100;renderSel()});
-  $("#selCancel").onclick=()=>{sh.sel=null;renderSel()};
-  $("#selAdd").onclick=()=>{const c=selCalc();if(!c)return;addEntry({name:f.n,qty:c.qty,kcal:c.kcal,p:c.p,g:c.g,f:c.f});commit();toast("Ajouté : "+f.n);sh.sel=null;sh.q="";const fq=$("#fq");if(fq)fq.value="";renderSel();renderFList()};
+  $("#selCancel").onclick=()=>{sh.sel=null;if(sh.mode==="scan"){sh.scan={state:"idle"};renderSheetBody();return}renderSel()};
+  $("#selAdd").onclick=()=>{const c=selCalc();if(!c)return;addEntry({name:f.n,qty:c.qty,kcal:c.kcal,p:c.p,g:c.g,f:c.f});commit();toast("Ajouté : "+f.n);sh.sel=null;if(sh.mode==="scan"){sh.scan={state:"idle"};renderSheetBody();return}sh.q="";const fq=$("#fq");if(fq)fq.value="";renderSel();renderFList()};
   upd();
 }
 async function runIA(){
