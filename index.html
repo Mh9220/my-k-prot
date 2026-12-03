@@ -181,6 +181,7 @@ td{text-align:right;padding:9px 8px;border-bottom:1px solid var(--line);white-sp
 .train .tt{font-family:var(--f-display);font-weight:700;font-size:20px;text-transform:uppercase;letter-spacing:.5px}
 .train .ts{font-size:13px;color:var(--muted)}
 .tgl{flex:none;border:2px solid var(--line);background:var(--surface-2);color:var(--muted);border-radius:999px;padding:9px 16px;font-family:var(--f-display);font-weight:700;font-size:17px;letter-spacing:.6px;text-transform:uppercase;transition:background .2s,box-shadow .2s,color .2s}
+.tgl:disabled{opacity:.45;cursor:default}
 .tgl[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent),0 0 18px color-mix(in srgb,var(--accent) 55%,transparent)}
 .cal-nav{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:8px}
 .cal-nav h2{text-align:center}
@@ -361,7 +362,6 @@ function renderDay(){
     <div class="mrow"><div class="mline"><span class="mname"><i class="dot water"></i>Eau</span><span class="mval"><b>${L(t.w)}</b> / ${L(G.w)} L</span></div>${bar(t.w,G.w,"water")}
       <div class="waterbtns"><button class="chip water" data-w="250">+ 25 cl</button><button class="chip water" data-w="500">+ 50 cl</button><button class="chip" data-w="-250" ${t.w<=0?"disabled":""}>− 25 cl</button></div></div>
   </section>
-  <div class="train"><div><div class="tt">Entraînement</div><div class="ts">${S.train[cur]?"Séance enregistrée pour ce jour":"Touche le bouton après ta séance"}</div></div><button class="tgl" id="trainTgl" aria-pressed="${!!S.train[cur]}">${S.train[cur]?"✓ Séance faite":"Séance faite"}</button></div>
   <button class="primary" id="addMain">+ Ajouter un aliment</button>`;
   const prevD=dayOf(addDays(cur,-1)),veille=isToday?"hier":"la veille";
   for(const[mk,ml]of MEALS){
@@ -381,7 +381,6 @@ function renderDay(){
   const gt=$("#goToday");if(gt)gt.onclick=()=>{cur=todayKey();renderDay()};
   const sg=$("#setGoals");if(sg)sg.onclick=()=>goTab("regl");
   $("#addMain").onclick=()=>openSheet(defaultMeal());
-  $("#trainTgl").onclick=()=>{toggleTrain(cur);renderDay()};
   document.querySelectorAll("[data-meal]").forEach(b=>b.onclick=()=>openSheet(b.dataset.meal));
   document.querySelectorAll("[data-w]").forEach(b=>b.onclick=()=>{const dd=S.days[cur]||(S.days[cur]={entries:[],water:0});dd.water=Math.max(0,(dd.water||0)+Number(b.dataset.w));persist("d-"+cur);renderDay()});
   document.querySelectorAll("[data-copy]").forEach(b=>b.onclick=()=>{
@@ -562,7 +561,9 @@ function renderIA(){
 /* ---------- ENTRAÎNEMENT ---------- */
 let calM=null,calY=null,tView="year",closeArmed=false;
 const MOIS=["Janv.","Févr.","Mars","Avr.","Mai","Juin","Juil.","Août","Sept.","Oct.","Nov.","Déc."];
-function toggleTrain(k){if(k>todayKey())return;if(S.train[k])delete S.train[k];else S.train[k]=true;cache()}
+const isActive=k=>!S.trainMeta.start||k>=S.trainMeta.start;
+const isOn=k=>!!S.train[k]&&isActive(k);
+function toggleTrain(k){if(k>todayKey()||!isActive(k))return;if(S.train[k])delete S.train[k];else S.train[k]=true;cache()}
 const trainKeys=()=>Object.keys(S.train).filter(k=>S.train[k]).sort();
 function liveTotal(){const st=S.trainMeta.start;return trainKeys().filter(k=>!st||k>=st).length}
 function shortDate(k){return dateOf(k).toLocaleDateString("fr-FR",{day:"numeric",month:"short",year:"numeric"})}
@@ -578,6 +579,11 @@ function closeYear(){
   S.trainMeta.start=c.next;cache();
 }
 function undoClose(){const a=S.trainMeta.archive.pop();if(!a)return;S.trainMeta.start=a.prevStart||null;cache()}
+function todayCard(){
+  const t0=todayKey(),on=isOn(t0),act=isActive(t0);
+  return`<div class="train"><div><div class="tt">Aujourd’hui</div><div class="ts">${!act?"Année clôturée. Le nouveau compteur démarre demain.":on?"Séance enregistrée, bien joué":esc(longLabel(t0))+" · touche le bouton après ta séance"}</div></div><button class="tgl" id="trainTgl" aria-pressed="${on}" ${act?"":"disabled"}>${on?"✓ Séance faite":"Séance faite"}</button></div>`;
+}
+function bindToday(re){const b=$("#trainTgl");if(b)b.onclick=()=>{toggleTrain(todayKey());re()}}
 function trainHead(){
   return`<h1>Entraînement</h1><div class="seg" id="tSeg"><button data-v="year" aria-pressed="${tView!=="arch"}">Calendrier</button><button data-v="arch" aria-pressed="${tView==="arch"}">Bilans</button></div>`;
 }
@@ -596,17 +602,17 @@ function renderTrain(){
   for(let m=1;m<=12;m++){
     const mk=calY+"-"+z(m),first=new Date(calY,m-1,1),n=new Date(calY,m,0).getDate(),lead=(first.getDay()+6)%7;
     let g="",cnt=0;for(let i=0;i<lead;i++)g+=`<i class="x"></i>`;
-    for(let d=1;d<=n;d++){const k=mk+"-"+z(d),on=!!S.train[k];if(on)cnt++;g+=`<i class="${on?"on":""}${k===t0?" t":""}">${d}</i>`}
+    for(let d=1;d<=n;d++){const k=mk+"-"+z(d),on=isOn(k);if(on)cnt++;g+=`<i class="${on?"on":""}${k===t0?" t":""}">${d}</i>`}
     months+=`<button class="mm${mk===t0.slice(0,7)?" cur":""}" data-m="${mk}" aria-label="${esc(cap(first.toLocaleDateString("fr-FR",{month:"long",year:"numeric"})))}, ${cnt} séance${cnt>1?"s":""}"><div class="mm-h"><b>${MOIS[m-1]}</b><span>${cnt?cnt+" j":""}</span></div><div class="mg">${g}</div></button>`;
   }
-  const yTot=trainKeys().filter(k=>k.startsWith(calY+"-")).length;
-  $("#app").innerHTML=trainHead()+newYearBanner()+`
+  const yTot=trainKeys().filter(k=>k.startsWith(calY+"-")&&isActive(k)).length,yArch=trainKeys().filter(k=>k.startsWith(calY+"-")&&!isActive(k)).length;
+  $("#app").innerHTML=trainHead()+newYearBanner()+todayCard()+`
   <section class="card" style="display:flex;flex-direction:column;gap:12px">
     <div class="cal-nav"><button class="iconbtn" id="yPrev" aria-label="Année précédente">‹</button><h2>${calY}</h2><button class="iconbtn" id="yNext" aria-label="Année suivante" ${calY>=Number(t0.slice(0,4))?"disabled":""}>›</button></div>
     <div class="yr">${months}</div>
-    <p class="small muted" style="margin:0">${yTot} jour${yTot>1?"s":""} d’entraînement en ${calY}. Touche un mois pour l’ouvrir et corriger un jour.</p>
+    <p class="small muted" style="margin:0">${yTot} jour${yTot>1?"s":""} d’entraînement en ${calY}${yArch?` · ${yArch} déjà rangé${yArch>1?"s":""} dans les Bilans`:""}. Touche un mois pour l’ouvrir et corriger un jour.</p>
   </section>`+totalBox();
-  bindHead();
+  bindHead();bindToday(renderTrain);
   $("#yPrev").onclick=()=>{calY--;renderTrain()};$("#yNext").onclick=()=>{if(calY<Number(t0.slice(0,4))){calY++;renderTrain()}};
   document.querySelectorAll(".mm[data-m]").forEach(b=>b.onclick=()=>{calM=b.dataset.m;tView="month";renderTrain();window.scrollTo(0,0)});
   const bc=$("#banClose");if(bc)bc.onclick=()=>{tView="arch";closeArmed=true;renderTrain()};
@@ -617,17 +623,17 @@ function renderMonth(){
   const title=cap(first.toLocaleDateString("fr-FR",{month:"long",year:"numeric"}));
   let cells=["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"].map(d=>`<div class="wd">${d}</div>`).join(""),cnt=0;
   for(let i=0;i<lead;i++)cells+=`<div class="cd empty" aria-hidden="true"></div>`;
-  for(let d=1;d<=nDays;d++){const k=calM+"-"+z(d);const on=!!S.train[k];if(on)cnt++;
-    cells+=`<button class="cd${on?" on":""}${k===t0?" today":""}" data-k="${k}" ${k>t0?"disabled":""} aria-pressed="${on}" aria-label="${esc(longLabel(k))}${on?", séance faite":""}">${d}</button>`}
+  for(let d=1;d<=nDays;d++){const k=calM+"-"+z(d);const on=isOn(k);if(on)cnt++;
+    cells+=`<button class="cd${on?" on":""}${k===t0?" today":""}" data-k="${k}" ${k>t0||!isActive(k)?"disabled":""} aria-pressed="${on}" aria-label="${esc(longLabel(k))}${on?", séance faite":""}">${d}</button>`}
   const thisMonth=t0.slice(0,7);
-  $("#app").innerHTML=trainHead()+`
+  $("#app").innerHTML=trainHead()+todayCard()+`
   <button class="linkbtn" id="backYear" style="align-self:flex-start">‹ Retour à l’année ${y}</button>
   <section class="card" style="display:flex;flex-direction:column;gap:12px">
     <div class="cal-nav"><button class="iconbtn" id="calPrev" aria-label="Mois précédent">‹</button><h2>${esc(title)}</h2><button class="iconbtn" id="calNext" aria-label="Mois suivant" ${calM>=thisMonth?"disabled":""}>›</button></div>
     <div class="cal">${cells}</div>
     <p class="small muted" style="margin:0">${cnt} jour${cnt>1?"s":""} ce mois-ci. Touche un jour pour l’allumer ou l’éteindre.</p>
   </section>`+totalBox();
-  bindHead();
+  bindHead();bindToday(renderMonth);
   const shift=n=>{const d=new Date(y,m-1+n,1);calM=d.getFullYear()+"-"+z(d.getMonth()+1);calY=d.getFullYear();renderMonth()};
   $("#calPrev").onclick=()=>shift(-1);$("#calNext").onclick=()=>{if(calM<thisMonth)shift(1)};
   $("#backYear").onclick=()=>{calY=y;tView="year";renderTrain()};
@@ -643,7 +649,7 @@ function renderArch(){
   $("#app").innerHTML=trainHead()+`
   <section class="card"><h2>Bilans par année</h2><p class="small muted" style="margin:4px 0 6px">Nombre de jours d’entraînement par période. La barre compare les années entre elles.</p><div class="arch">${list}</div></section>
   <section class="card" style="display:flex;flex-direction:column;gap:10px"><h2>Clôturer l’année</h2>
-    <p class="small muted" style="margin:0">Range le total de ${esc(cp.label)} (${fmt(cp.total)} jour${cp.total>1?"s":""}) dans les bilans et remet le compteur à zéro${cp.next===addDays(t0,1)?" à partir de demain":" à partir du "+esc(shortDate(cp.next))}. Tes jours allumés restent dans le calendrier.</p>
+    <p class="small muted" style="margin:0">Range le total de ${esc(cp.label)} (${fmt(cp.total)} jour${cp.total>1?"s":""}) dans les bilans et remet le compteur à zéro${cp.next===addDays(t0,1)?" à partir de demain":" à partir du "+esc(shortDate(cp.next))}. Les jours allumés repassent en gris dans le calendrier pour démarrer la nouvelle année.</p>
     ${closeArmed?`<div class="hint"><span>Confirmer la clôture de ${esc(cp.label)} avec ${fmt(cp.total)} jour${cp.total>1?"s":""} ?</span><span class="btnrow"><button class="ghost" id="clNo">Annuler</button><button class="primary" id="clYes" style="font-size:17px;padding:9px 14px">Clôturer</button></span></div>`
       :`<button class="ghost" id="clArm" ${cp.total?"":"disabled"}>Clôturer et remettre à zéro</button>`}
     ${last?`<button class="linkbtn danger" id="undo" style="align-self:flex-start">Annuler la dernière clôture (${esc(last.label)})</button>`:""}
