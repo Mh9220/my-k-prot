@@ -712,7 +712,7 @@ function renderDishEditor(b){
       ${P>1?`<div class="small muted">Par portion : ${macroLine({kcal:t.kcal/P,p:t.p/P,g:t.g/P,f:t.f/P})}</div>`:""}
       <div class="small muted">Le poids cuit te permet ensuite d’ajouter ton plat au gramme près (ex : 300 g).</div></div>
     <div class="eyebrow" style="font-weight:700">Ajouter un ingrédient</div>
-    <div class="field"><input class="inp" id="ingQ" type="search" autocomplete="off" placeholder="poulet, riz, avocat…" aria-label="Chercher un ingrédient" value="${esc(e.q)}"></div>
+    <div class="qtyrow"><input class="inp" id="ingQ" type="search" autocomplete="off" placeholder="poulet, riz, avocat…" aria-label="Chercher un ingrédient" value="${esc(e.q)}"><button class="ghost" id="ingScanBtn">Scanner</button></div>
     <div id="ingPick"></div><div id="ingList"></div>
     <div class="err" id="dErr"></div>
     <div class="btnrow"><button class="ghost" id="dCancel">Annuler</button><button class="primary" id="dSave">Enregistrer le plat</button></div>
@@ -720,7 +720,8 @@ function renderDishEditor(b){
   const keep=()=>{e.n=$("#dN").value;e.portions=$("#dP").value;e.weight=$("#dW").value};
   $("#dN").oninput=keep;$("#dP").oninput=()=>{keep();renderDishEditorKeepFocus("dP")};$("#dW").oninput=keep;
   b.querySelectorAll("[data-rm]").forEach(x=>x.onclick=()=>{keep();e.items.splice(Number(x.dataset.rm),1);renderSheetBody()});
-  $("#ingQ").oninput=ev=>{e.q=ev.target.value;e.pick=null;drawIngList()};
+  $("#ingQ").oninput=ev=>{e.q=ev.target.value;e.pick=null;if(e.scan){stopScan();e.scan=null}drawIngList()};
+  $("#ingScanBtn").onclick=()=>{keep();e.pick=null;e.scan={err:""};drawIngList();startIngScan()};
   $("#dCancel").onclick=()=>{sh.dishEdit=null;renderSheetBody()};
   $("#dSave").onclick=()=>{keep();const n=e.n.trim();
     if(!n){$("#dErr").textContent="Donne un nom à ton plat.";return}
@@ -730,11 +731,23 @@ function renderDishEditor(b){
     persist("settings");sh.dishEdit=null;toast("Plat enregistré : "+n);
     if(sh.fromSettings){closeSheet();renderSettings();return}renderSheetBody()};
   const dd=$("#dDel");if(dd)dd.onclick=()=>{if(dd.dataset.armed){S.settings.dishes=S.settings.dishes.filter(x=>x.id!==e.id);persist("settings");sh.dishEdit=null;toast("Plat supprimé");if(sh.fromSettings){closeSheet();renderSettings();return}renderSheetBody()}else{dd.dataset.armed="1";dd.textContent="Confirmer la suppression"}};
-  drawIngList();
+  drawIngList();if(e.scan&&!e.scan.err)startIngScan();
 }
 function renderDishEditorKeepFocus(id){const el=$("#"+id),pos=el?el.selectionStart:null;renderSheetBody();const n=$("#"+id);if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(x){}}}
 function drawIngList(){
   const e=sh.dishEdit,box=$("#ingList"),pk=$("#ingPick");if(!box)return;
+  if(e.scan){const hasDet="BarcodeDetector" in window;
+    pk.innerHTML=`<div class="selbox"><div class="sn">Scanner un ingrédient</div>
+      <div class="scanbox"><video id="scanV" playsinline muted hidden></video><div class="scanline" id="scanLine" hidden></div></div>
+      <div class="small muted" id="scanMsg">${hasDet?"Vise le code-barres du produit.":"Ton téléphone ne sait pas lire les codes-barres avec la caméra. Tape le code à la main."}</div>
+      <div class="qtyrow"><input class="inp" id="bcIn" inputmode="numeric" autocomplete="off" placeholder="Ou tape le code-barres" aria-label="Code-barres"><button class="ghost" id="bcGo">Chercher</button></div>
+      <div class="err" id="scanErr">${esc(e.scan.err||"")}</div>
+      <div class="btnrow"><button class="ghost" id="scanStop">Annuler</button>${hasDet?`<button class="primary" id="scanAgain" hidden>Relancer la caméra</button>`:""}</div></div>`;
+    box.innerHTML="";
+    const look=()=>ingLookup($("#bcIn").value);$("#bcGo").onclick=look;$("#bcIn").onkeydown=ev=>{if(ev.key==="Enter")look()};
+    $("#scanStop").onclick=()=>{stopScan();e.scan=null;drawIngList()};
+    const ag=$("#scanAgain");if(ag)ag.onclick=()=>{e.scan.err="";$("#scanErr").textContent="";ag.hidden=true;startIngScan()};
+    return}
   if(e.pick){const{f,unit}=e.pick;const c=calcFood(f,unit,e.pick.qty);
     pk.innerHTML=`<div class="selbox"><div class="sn">${esc(f.n)}</div>${f.custom?"":`<div class="seg" id="ingU">${f.pc?`<button data-u="pc" aria-pressed="${unit==="pc"}">${esc(f.pc[0])} (${f.pc[1]} ${f.u})</button>`:""}<button data-u="g" aria-pressed="${unit==="g"}">${f.u}</button></div>`}
       <div class="field"><label for="ingQty">Quantité ${f.custom?"(portions)":unit==="pc"?"(nombre)":`(${f.u})`}</label><input class="inp" id="ingQty" inputmode="decimal" value="${e.pick.qty}"></div>
@@ -755,6 +768,36 @@ function drawIngList(){
     :`<div class="small muted">Rien trouvé. Cherche le produit en ligne ou scanne-le d’abord (onglets Base ou Scanner) : il apparaîtra ensuite ici.</div>`;
   box.querySelectorAll("[data-ing]").forEach(x=>x.onclick=()=>{const f=allFoods().find(y=>y.id===x.dataset.ing);if(!f)return;
     e.pick={f,unit:f.custom?"portion":f.pc?"pc":"g",qty:f.custom?1:f.pc?1:100};drawIngList();$("#ingPick").scrollIntoView({block:"nearest"})});
+}
+async function fetchProduct(raw){
+  const code=String(raw||"").replace(/\D/g,"");
+  if(code.length<8)return{err:"Code-barres incomplet : il faut au moins 8 chiffres."};
+  const known=(S.settings.scanned||{})[code];if(known)return{x:known};
+  try{const r=await fetch("https://world.openfoodfacts.org/api/v2/product/"+code+".json?fields=code,product_name,product_name_fr,brands,nutriments,serving_quantity,product_quantity,quantity");const j=await r.json();
+    const pr=j&&j.status===1&&j.product;if(!pr)return{err:"Produit "+code+" introuvable dans Open Food Facts. Ajoute-le à la main dans Manuel avec l’étiquette, puis reviens."};
+    pr.code=pr.code||code;const x=offToFood(pr);if(!x)return{err:"Produit trouvé, mais sans valeurs nutritionnelles."};
+    S.settings.scanned=S.settings.scanned||{};S.settings.scanned[x.code]=x;persist("settings");return{x};
+  }catch(err){return{err:"Recherche impossible. Vérifie ta connexion internet et réessaie."}}
+}
+async function ingLookup(code){
+  const e=sh&&sh.dishEdit;if(!e||!e.scan)return;stopScan();scanSay("Recherche du produit…");
+  const r=await fetchProduct(code);if(!sh||sh.dishEdit!==e||!e.scan)return;
+  if(r.err){e.scan.err=r.err;$("#scanErr").textContent=r.err;const ag=$("#scanAgain");if(ag)ag.hidden=false;scanSay("");return}
+  const x=r.x;e.scan=null;e.pick={f:{id:"s"+x.code,n:x.n,k:x.k,p:x.p,g:x.g,f:x.f,u:x.u,pc:x.pc},unit:x.pc?"pc":"g",qty:x.pc?1:100};drawIngList();
+}
+async function startIngScan(){
+  const e=sh&&sh.dishEdit;if(!e||!e.scan)return;
+  if(!("BarcodeDetector" in window))return;
+  let det;try{det=new BarcodeDetector({formats:["ean_13","ean_8","upc_a","upc_e"]})}catch(x){scanSay("Lecture des codes-barres indisponible. Tape le code à la main.",true);return}
+  try{scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false})}
+  catch(x){scanSay("Accès à la caméra refusé. Autorise la caméra pour Chrome dans les réglages du téléphone, ou tape le code à la main.",true);return}
+  if(!sh||sh.dishEdit!==e||!e.scan||!$("#scanV")){stopScan();return}
+  const v=$("#scanV");v.srcObject=scanStream;v.hidden=false;$("#scanLine").hidden=false;try{await v.play()}catch(x){}
+  scanSay("Vise le code-barres, bien à plat et éclairé.");
+  const tick=async()=>{if(!scanStream)return;
+    try{const r=await det.detect(v);if(r&&r.length&&r[0].rawValue){const code=r[0].rawValue;stopScan();try{navigator.vibrate&&navigator.vibrate(60)}catch(x){}ingLookup(code);return}}catch(x){}
+    scanTimer=setTimeout(tick,180)};
+  tick();
 }
 function selCalc(){const{f,unit,qty}=sh.sel;if(!(qty>0))return null;
   if(f.custom)return{kcal:f.k*qty,p:f.p*qty,g:f.g*qty,f:(f.f||0)*qty,qty:`${fmt1(qty)} × ${f.q}`};
