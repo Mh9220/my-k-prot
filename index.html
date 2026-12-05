@@ -236,6 +236,7 @@ td{text-align:right;padding:9px 8px;border-bottom:1px solid var(--line);white-sp
 .scanbox{position:relative}
 .scanbox video{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:14px;background:#000;max-width:100%}
 .scanline{position:absolute;left:10%;right:10%;top:50%;height:2px;background:var(--accent);box-shadow:0 0 12px var(--accent);border-radius:2px}
+.sh-body>*{flex-shrink:0}
 @media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -357,8 +358,8 @@ const longLabel=k=>cap(dateOf(k).toLocaleDateString("fr-FR",{weekday:"long",day:
 function defaultMeal(){const h=new Date().getHours()+new Date().getMinutes()/60;return h<10.5?"pdj":h<15?"dej":h<18.5?"col":"din"}
 
 /* ---------- état ---------- */
-function defaults(){return{settings:{goals:{kcal:3100,p:135,g:450,f:85,w:3000},goalsSet:true,custom:[],favs:[],preset:1},days:{},train:{},trainMeta:{start:null,archive:[]}}}
-function normSettings(s){const d=defaults().settings;s=s||{};return{goals:Object.assign({},d.goals,s.goals||{}),goalsSet:!!s.goalsSet,custom:Array.isArray(s.custom)?s.custom:[],favs:Array.isArray(s.favs)?s.favs:[],scanned:(s.scanned&&typeof s.scanned==="object")?s.scanned:{},preset:s.preset||0}}
+function defaults(){return{settings:{goals:{kcal:3100,p:135,g:450,f:85,w:3000},goalsSet:true,custom:[],favs:[],scanned:{},dishes:[],preset:1},days:{},train:{},trainMeta:{start:null,archive:[]}}}
+function normSettings(s){const d=defaults().settings;s=s||{};return{goals:Object.assign({},d.goals,s.goals||{}),goalsSet:!!s.goalsSet,custom:Array.isArray(s.custom)?s.custom:[],favs:Array.isArray(s.favs)?s.favs:[],scanned:(s.scanned&&typeof s.scanned==="object")?s.scanned:{},dishes:Array.isArray(s.dishes)?s.dishes:[],preset:s.preset||0}}
 function normTM(t){t=t||{};return{start:t.start||null,archive:Array.isArray(t.archive)?t.archive:[]}}
 const PRESET={id:1,goals:{kcal:3100,p:135,g:450,f:85,w:3000}};
 function load(){try{const r=JSON.parse(localStorage.getItem(LS)||"null");if(r&&r.settings){const st={settings:normSettings(r.settings),days:r.days||{},train:r.train||{},trainMeta:normTM(r.trainMeta)};
@@ -470,14 +471,15 @@ function renderDay(){
 
 /* ---------- FEUILLE D'AJOUT ---------- */
 let sh=null;let sample=null;
-function openSheet(meal){
-  sh={meal,mode:S.settings.favs.length?"fav":"base",q:"",sel:null,added:0,ia:{busy:false,items:null,err:"",ctl:null}};
+function openSheet(meal,opt){
+  opt=opt||{};
+  sh={meal,mode:opt.mode||(S.settings.favs.length?"fav":"base"),dishEdit:opt.dishEdit||null,q:"",sel:null,added:0,ia:{busy:false,items:null,err:"",ctl:null}};
   $("#sheetRoot").innerHTML=`<div class="sheet-bg" id="shBg"></div>
   <div class="sheet" role="dialog" aria-modal="true" aria-label="Ajouter un aliment"><div class="sheet-in">
     <div class="sh-top">
       <div class="sh-row"><div><div class="eyebrow">Ajouter à · ${esc(relLabel(cur))}</div><div class="small muted" id="addedNote">&nbsp;</div></div><button class="ghost" id="shClose">Terminé</button></div>
       <div class="seg" id="mealSeg">${MEALS.map(([k,l])=>`<button data-m="${k}" aria-pressed="${k===meal}">${l}</button>`).join("")}</div>
-      <div class="seg" id="modeSeg">${[["fav","Favoris"],["scan","Scanner"],["base","Base"],["man","Manuel"]].map(([k,l])=>`<button data-mode="${k}" aria-pressed="${k===sh.mode}">${l}</button>`).join("")}</div>
+      <div class="seg" id="modeSeg">${[["fav","Favoris"],["plat","Plats"],["scan","Scanner"],["base","Base"],["man","Manuel"]].map(([k,l])=>`<button data-mode="${k}" aria-pressed="${k===sh.mode}">${l}</button>`).join("")}</div>
     </div>
     <div class="sh-body" id="shBody"></div>
   </div></div>`;
@@ -591,6 +593,7 @@ function commit(){persist("d-"+cur);renderDay()}
 function renderSheetBody(){
   const b=$("#shBody");stopScan();
   if(sh.mode==="scan"){renderScan(b);return}
+  if(sh.mode==="plat"){renderPlats(b);return}
   if(sh.mode==="fav"){
     const fv=S.settings.favs;
     b.innerHTML=fv.length?`<div class="small muted">Touche un repas pour ajouter tous ses aliments au repas choisi en haut.</div><div class="flist">${fv.map(x=>{const t=tot({entries:x.items});return`<button class="fitem" data-fv="${x.id}"><span class="fn">${esc(x.n)}<br><span class="small muted" style="font-weight:400">${x.items.map(i=>esc(i.name)).join(", ")}</span></span><span class="fv">${fmt(t.kcal)} kcal<br><span class="pg">${fmt(t.p)} P</span> · <span class="cg">${fmt(t.g)} G</span> · <span class="fg">${fmt(t.f)} L</span></span></button>`}).join("")}</div>`
@@ -674,6 +677,84 @@ function drawOnline(){
     sh.sel={f:{id:"s"+x.code,n:x.n,k:x.k,p:x.p,g:x.g,f:x.f,u:x.u,pc:x.pc},unit:x.pc?"pc":"g",qty:x.pc?1:100};
     renderSel();$("#shBody").scrollTo({top:0,behavior:"smooth"});
   });
+}
+/* ---------- MES PLATS ---------- */
+function calcFood(f,unit,qty){if(!(qty>0))return null;
+  if(f.custom)return{kcal:f.k*qty,p:f.p*qty,g:f.g*qty,f:(f.f||0)*qty,grams:0,qty:`${fmt1(qty)} × ${f.q}`};
+  const grams=unit==="pc"&&f.pc?qty*f.pc[1]:qty,r=grams/100;
+  return{kcal:f.k*r,p:f.p*r,g:f.g*r,f:(f.f||0)*r,grams,qty:unit==="pc"&&f.pc?`${fmt1(qty)} ${f.pc[0]} (${fmt(grams)} ${f.u})`:`${fmt(grams)} ${f.u}`};
+}
+function dishTot(d){return tot({entries:d.items||[]})}
+function dishFood(d){const t=dishTot(d),P=Math.max(1,d.portions||1),W=d.weight>0?d.weight:0;
+  if(W)return{id:"d"+d.id,n:d.n,k:t.kcal/W*100,p:t.p/W*100,g:t.g/W*100,f:t.f/W*100,u:"g",pc:["portion",Math.round(W/P)]};
+  return{id:"d"+d.id,n:d.n,custom:true,q:P>1?`portion (1/${P} du plat)`:"plat entier",k:t.kcal/P,p:t.p/P,g:t.g/P,f:t.f/P};
+}
+function macroLine(t){return`<b style="color:var(--ink)">${fmt(t.kcal)} kcal</b> · <span class="pg">${fmt1(t.p)} P</span> · <span class="cg">${fmt1(t.g)} G</span> · <span class="fg">${fmt1(t.f)} L</span>`}
+function renderPlats(b){
+  if(sh.dishEdit)return renderDishEditor(b);
+  const ds=S.settings.dishes;
+  b.innerHTML=`<div id="selBox"></div>
+    <button class="primary" id="newDish">+ Créer un plat</button>
+    ${ds.length?`<div class="small muted">Touche un plat pour l’ajouter au repas choisi en haut.</div><div class="flist">${ds.map(d=>{const t=dishTot(d),P=Math.max(1,d.portions||1);return`<button class="fitem" data-dish="${d.id}"><span class="fn">${esc(d.n)}<br><span class="small muted" style="font-weight:400">${d.items.length} ingrédient${d.items.length>1?"s":""}${P>1?` · ${P} portions`:""}</span></span><span class="fv">${fmt(t.kcal/P)} kcal · ${fmt1(t.p/P)} P<br>${P>1?"par portion":"le plat entier"}</span></button>`}).join("")}</div>`
+      :`<div class="card small muted">Aucun plat pour l’instant. Crée ton premier plat : ajoute ses ingrédients et l’appli calcule le total.</div>`}`;
+  $("#newDish").onclick=()=>{sh.sel=null;sh.dishEdit={id:null,n:"",items:[],portions:1,weight:"",q:"",pick:null};renderSheetBody()};
+  b.querySelectorAll("[data-dish]").forEach(x=>x.onclick=()=>{const d=S.settings.dishes.find(y=>y.id===x.dataset.dish);if(!d)return;const f=dishFood(d);
+    sh.sel={f,unit:f.custom?"portion":"pc",qty:1};renderSel();$("#shBody").scrollTo({top:0,behavior:"smooth"})});
+}
+function renderDishEditor(b){
+  const e=sh.dishEdit,t=tot({entries:e.items}),P=Math.max(1,parseInt(e.portions)||1);
+  b.innerHTML=`<div class="eyebrow" style="font-weight:700">${e.id?"Modifier le plat":"Nouveau plat"}</div>
+    <div class="field"><label for="dN">Nom du plat</label><input class="inp" id="dN" maxlength="60" placeholder="Ex : Bowl poulet riz avocat" value="${esc(e.n)}"></div>
+    <div class="flist">${e.items.length?e.items.map((i,n)=>`<div class="iaitem"><div style="min-width:0"><div style="font-weight:600;overflow-wrap:anywhere">${esc(i.name)}</div><div class="small muted">${esc(i.qty)}</div></div><div class="small muted" style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums"><b style="color:var(--ink)">${fmt(i.kcal)} kcal</b><br><span class="pg">${fmt1(i.p)} P</span> · <span class="cg">${fmt1(i.g)} G</span> · <span class="fg">${fmt1(i.f)} L</span></div><button class="del" data-rm="${n}" aria-label="Retirer ${esc(i.name)}">×</button></div>`).join(""):`<div class="empty">Aucun ingrédient. Ajoute-les ci-dessous.</div>`}</div>
+    <div class="selbox"><div class="sn">Total du plat</div><div class="preview"><span><b style="color:var(--kcal)">${fmt(t.kcal)}</b> kcal</span><span><b class="pg">${fmt1(t.p)}</b> g P</span><span><b class="cg">${fmt1(t.g)}</b> g G</span><span><b class="fg">${fmt1(t.f)}</b> g L</span></div>
+      <div class="grid2"><div class="field"><label for="dP">Nombre de portions</label><input class="inp" id="dP" inputmode="numeric" value="${esc(e.portions)}"></div>
+      <div class="field"><label for="dW">Poids cuit total (g, facultatif)</label><input class="inp" id="dW" inputmode="numeric" placeholder="ex : 900" value="${esc(e.weight)}"></div></div>
+      ${P>1?`<div class="small muted">Par portion : ${macroLine({kcal:t.kcal/P,p:t.p/P,g:t.g/P,f:t.f/P})}</div>`:""}
+      <div class="small muted">Le poids cuit te permet ensuite d’ajouter ton plat au gramme près (ex : 300 g).</div></div>
+    <div class="eyebrow" style="font-weight:700">Ajouter un ingrédient</div>
+    <div class="field"><input class="inp" id="ingQ" type="search" autocomplete="off" placeholder="poulet, riz, avocat…" aria-label="Chercher un ingrédient" value="${esc(e.q)}"></div>
+    <div id="ingPick"></div><div id="ingList"></div>
+    <div class="err" id="dErr"></div>
+    <div class="btnrow"><button class="ghost" id="dCancel">Annuler</button><button class="primary" id="dSave">Enregistrer le plat</button></div>
+    ${e.id?`<button class="linkbtn danger" id="dDel" style="align-self:flex-start">Supprimer ce plat</button>`:""}`;
+  const keep=()=>{e.n=$("#dN").value;e.portions=$("#dP").value;e.weight=$("#dW").value};
+  $("#dN").oninput=keep;$("#dP").oninput=()=>{keep();renderDishEditorKeepFocus("dP")};$("#dW").oninput=keep;
+  b.querySelectorAll("[data-rm]").forEach(x=>x.onclick=()=>{keep();e.items.splice(Number(x.dataset.rm),1);renderSheetBody()});
+  $("#ingQ").oninput=ev=>{e.q=ev.target.value;e.pick=null;drawIngList()};
+  $("#dCancel").onclick=()=>{sh.dishEdit=null;renderSheetBody()};
+  $("#dSave").onclick=()=>{keep();const n=e.n.trim();
+    if(!n){$("#dErr").textContent="Donne un nom à ton plat.";return}
+    if(!e.items.length){$("#dErr").textContent="Ajoute au moins un ingrédient.";return}
+    const d={id:e.id||"p"+uid(),n,items:e.items,portions:Math.max(1,parseInt(e.portions)||1),weight:Math.max(0,parseFloat(String(e.weight).replace(",","."))||0)};
+    const i=S.settings.dishes.findIndex(x=>x.id===d.id);if(i>=0)S.settings.dishes[i]=d;else S.settings.dishes.push(d);
+    persist("settings");sh.dishEdit=null;toast("Plat enregistré : "+n);
+    if(sh.fromSettings){closeSheet();renderSettings();return}renderSheetBody()};
+  const dd=$("#dDel");if(dd)dd.onclick=()=>{if(dd.dataset.armed){S.settings.dishes=S.settings.dishes.filter(x=>x.id!==e.id);persist("settings");sh.dishEdit=null;toast("Plat supprimé");if(sh.fromSettings){closeSheet();renderSettings();return}renderSheetBody()}else{dd.dataset.armed="1";dd.textContent="Confirmer la suppression"}};
+  drawIngList();
+}
+function renderDishEditorKeepFocus(id){const el=$("#"+id),pos=el?el.selectionStart:null;renderSheetBody();const n=$("#"+id);if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(x){}}}
+function drawIngList(){
+  const e=sh.dishEdit,box=$("#ingList"),pk=$("#ingPick");if(!box)return;
+  if(e.pick){const{f,unit}=e.pick;const c=calcFood(f,unit,e.pick.qty);
+    pk.innerHTML=`<div class="selbox"><div class="sn">${esc(f.n)}</div>${f.custom?"":`<div class="seg" id="ingU">${f.pc?`<button data-u="pc" aria-pressed="${unit==="pc"}">${esc(f.pc[0])} (${f.pc[1]} ${f.u})</button>`:""}<button data-u="g" aria-pressed="${unit==="g"}">${f.u}</button></div>`}
+      <div class="field"><label for="ingQty">Quantité ${f.custom?"(portions)":unit==="pc"?"(nombre)":`(${f.u})`}</label><input class="inp" id="ingQty" inputmode="decimal" value="${e.pick.qty}"></div>
+      <div class="preview" id="ingPrev"></div><div class="btnrow"><button class="ghost" id="ingNo">Annuler</button><button class="primary" id="ingAdd">Ajouter au plat</button></div></div>`;
+    const up=()=>{const c=calcFood(f,e.pick.unit,e.pick.qty);$("#ingPrev").innerHTML=c?`<span><b style="color:var(--kcal)">${fmt(c.kcal)}</b> kcal</span><span><b class="pg">${fmt1(c.p)}</b> g P</span><span><b class="cg">${fmt1(c.g)}</b> g G</span><span><b class="fg">${fmt1(c.f)}</b> g L</span>`:'<span class="err">Entre une quantité.</span>';$("#ingAdd").disabled=!c};
+    $("#ingQty").oninput=ev=>{e.pick.qty=num(ev.target.value);up()};
+    const u=$("#ingU");if(u)u.querySelectorAll("button").forEach(x=>x.onclick=()=>{e.pick.unit=x.dataset.u;e.pick.qty=x.dataset.u==="pc"?1:100;drawIngList()});
+    $("#ingNo").onclick=()=>{e.pick=null;drawIngList()};
+    $("#ingAdd").onclick=()=>{const c=calcFood(f,e.pick.unit,e.pick.qty);if(!c)return;
+      e.n=$("#dN").value;e.portions=$("#dP").value;e.weight=$("#dW").value;
+      e.items.push({name:f.n,qty:c.qty,kcal:Math.round(c.kcal),p:Math.round(c.p*10)/10,g:Math.round(c.g*10)/10,f:Math.round(c.f*10)/10});
+      e.pick=null;e.q="";renderSheetBody();toast("Ajouté au plat : "+f.n)};
+    up();box.innerHTML="";return}
+  pk.innerHTML="";
+  const q=norm((e.q||"").trim());if(!q){box.innerHTML="";return}
+  const res=allFoods().filter(f=>q.split(/\s+/).every(w=>norm(f.n).includes(w))).slice(0,30);
+  box.innerHTML=res.length?`<div class="flist">${res.map(f=>`<button class="fitem" data-ing="${f.id}"><span class="fn">${esc(f.n)}</span><span class="fv">${fmt(f.k)} kcal · ${fmt1(f.p)} P<br>${f.custom?"par "+esc(f.q):"pour 100 "+f.u}</span></button>`).join("")}</div>`
+    :`<div class="small muted">Rien trouvé. Cherche le produit en ligne ou scanne-le d’abord (onglets Base ou Scanner) : il apparaîtra ensuite ici.</div>`;
+  box.querySelectorAll("[data-ing]").forEach(x=>x.onclick=()=>{const f=allFoods().find(y=>y.id===x.dataset.ing);if(!f)return;
+    e.pick={f,unit:f.custom?"portion":f.pc?"pc":"g",qty:f.custom?1:f.pc?1:100};drawIngList();$("#ingPick").scrollIntoView({block:"nearest"})});
 }
 function selCalc(){const{f,unit,qty}=sh.sel;if(!(qty>0))return null;
   if(f.custom)return{kcal:f.k*qty,p:f.p*qty,g:f.g*qty,f:(f.f||0)*qty,qty:`${fmt1(qty)} × ${f.q}`};
@@ -899,6 +980,8 @@ function renderSettings(){
     <p class="small muted" style="margin:0">Repère courant en musculation : 1,6 à 2,2 g de protéines et 0,8 à 1 g de lipides par kg de poids de corps et par jour.</p>
     <div class="err" id="gErr"></div><button class="primary" id="gSave">Enregistrer</button></section>
   <section class="card"><h2>Mes aliments</h2><div style="margin-top:8px">${S.settings.custom.length?`<div class="flist">${S.settings.custom.map(c=>`<div class="iaitem"><div style="min-width:0"><div style="font-weight:600;overflow-wrap:anywhere">${esc(c.n)}</div><div class="small muted">par ${esc(c.q)}</div></div><div class="small muted" style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${fmt(c.k)} kcal<br><span class="pg">${fmt1(c.p)} P</span> · <span class="cg">${fmt1(c.g)} G</span> · <span class="fg">${fmt1(c.f||0)} L</span></div><button class="del" data-c="${c.id}" aria-label="Supprimer ${esc(c.n)}">×</button></div>`).join("")}</div>`:`<div class="small muted">Vide. Dans <b>Ajouter → Manuel</b>, coche « Enregistrer dans mes aliments » pour retrouver tes repas habituels ici.</div>`}</div></section>
+  <section class="card" style="display:flex;flex-direction:column;gap:8px"><h2>Mes plats</h2>${S.settings.dishes.length?`<div class="flist">${S.settings.dishes.map(d=>{const t=dishTot(d),P=Math.max(1,d.portions||1);return`<button class="fitem" data-ed="${d.id}"><span class="fn">${esc(d.n)}<br><span class="small muted" style="font-weight:400">${d.items.map(i=>esc(i.name)).join(", ")}</span></span><span class="fv">${fmt(t.kcal)} kcal${P>1?` · ${P} portions`:""}<br>Modifier ›</span></button>`}).join("")}</div>`:`<div class="small muted">Aucun plat. Crée tes recettes ici ou dans <b>Ajouter → Plats</b>.</div>`}
+    <button class="ghost" id="newDishS">+ Créer un plat</button></section>
   <section class="card"><h2>Mes repas favoris</h2><div style="margin-top:8px">${S.settings.favs.length?`<div class="flist">${S.settings.favs.map(x=>{const t=tot({entries:x.items});return`<div class="iaitem"><div style="min-width:0"><div style="font-weight:600;overflow-wrap:anywhere">${esc(x.n)}</div><div class="small muted" style="overflow-wrap:anywhere">${x.items.map(i=>esc(i.name)).join(", ")}</div></div><div class="small muted" style="text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums">${fmt(t.kcal)} kcal<br><span class="pg">${fmt(t.p)} P</span> · <span class="cg">${fmt(t.g)} G</span> · <span class="fg">${fmt(t.f)} L</span></div><button class="del" data-fd="${x.id}" aria-label="Supprimer ${esc(x.n)}">×</button></div>`}).join("")}</div>`:`<div class="small muted">Vide. Sur l’écran du jour, sous un repas rempli, touche <b>★ Enregistrer en favori</b>.</div>`}</div></section>
   <section class="card" style="display:flex;flex-direction:column;gap:10px"><h2>Sauvegarde</h2>
     <p class="small muted" style="margin:0">Tes données sont stockées uniquement sur ce téléphone. Exporte une sauvegarde de temps en temps (ex : chaque semaine) et garde le fichier dans Google Drive. En cas de changement de téléphone, importe-la.</p>
@@ -912,6 +995,9 @@ function renderSettings(){
     Object.keys(v).forEach(k=>v[k]=Math.round(v[k]));
     S.settings.goals=v;S.settings.goalsSet=true;persist("settings");$("#gErr").textContent="";toast("Objectifs enregistrés");
   };
+  const nd=$("#newDishS");if(nd)nd.onclick=()=>{openSheet(defaultMeal(),{mode:"plat",dishEdit:{id:null,n:"",items:[],portions:1,weight:"",q:"",pick:null}});sh.fromSettings=true};
+  document.querySelectorAll("[data-ed]").forEach(b=>b.onclick=()=>{const d=S.settings.dishes.find(x=>x.id===b.dataset.ed);if(!d)return;
+    openSheet(defaultMeal(),{mode:"plat",dishEdit:{id:d.id,n:d.n,items:d.items.map(i=>Object.assign({},i)),portions:d.portions||1,weight:d.weight||"",q:"",pick:null}});sh.fromSettings=true});
   document.querySelectorAll("[data-fd]").forEach(b=>b.onclick=()=>{const i=S.settings.favs.findIndex(x=>x.id===b.dataset.fd);if(i<0)return;const[g]=S.settings.favs.splice(i,1);persist("settings");renderSettings();
     toast("Supprimé : "+g.n,()=>{S.settings.favs.splice(i,0,g);persist("settings");render()})});
   $("#exp").onclick=()=>{
