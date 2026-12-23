@@ -332,6 +332,19 @@ th{text-transform:none;letter-spacing:0;font-size:12.5px;border-bottom:1px solid
 .total b{font-weight:700;font-size:42px;letter-spacing:-1px}
 .arow .an{font-weight:600;font-size:17px}.arow .av{font-weight:700;font-size:26px}
 .scanline{background:var(--coral);box-shadow:0 0 12px var(--coral)}
+.sp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%;position:relative}
+.sp button{display:flex;align-items:center;gap:9px;text-align:left;border:2px solid transparent;border-radius:16px;background:#fff;color:var(--ink);padding:11px 11px;font-weight:600;font-size:14px;line-height:1.25;min-height:54px}
+.sp button[aria-pressed="true"]{border-color:var(--ink)}
+.sp i,.leg i{width:12px;height:12px;border-radius:50%;flex:none}
+.spx{border:0;background:none;color:#fff;font-weight:600;font-size:14px;text-decoration:underline;padding:4px 2px;position:relative}
+.leg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--muted)}.leg span{display:flex;align-items:center;gap:6px}.leg i{width:10px;height:10px}
+.tys{display:flex;flex-direction:column;gap:11px;margin:14px 0}
+.ty{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 10px;align-items:baseline;font-size:14.5px}.ty b{font-size:17px;font-variant-numeric:tabular-nums}
+.ty .tb{grid-column:1/-1;height:8px;border-radius:4px;background:var(--surface-2);overflow:hidden}.ty .tb i{display:block;height:100%;border-radius:4px}
+.total.in{background:none;border:0;box-shadow:none;border-top:1px solid var(--line);border-radius:0;padding:12px 0 0}
+.plist b{min-width:0}
+.cd.on{border-color:transparent;background-origin:border-box}.cd.on.today{border-color:var(--ink)}
+.train .db{top:78px}
 /* barre du bas */
 .tabs{background:none;border:0;padding:0 max(14px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px));pointer-events:none}
 .tabs-in{max-width:520px;background:#FFFDFA;border-radius:26px;box-shadow:0 8px 28px rgba(60,80,72,.2);padding:6px;pointer-events:auto}
@@ -420,7 +433,7 @@ const FOODS=[
  ["Pâtes carbonara",210,8,22,10,{pc:["assiette",350]}],["Couscous poulet-merguez",160,9,17,6,{pc:["assiette",400]}],["Paëlla",150,8,18,5,{pc:["assiette",350]}],
  ["Chili con carne",120,8,10,5,{pc:["assiette",300]}],["Hachis parmentier",130,7,10,7,{pc:["portion",300]}],["Riz cantonais",165,5,25,5,{pc:["portion",300]}],
  ["Poulet curry et riz",150,9,18,4.5,{pc:["assiette",400]}],["Maki saumon",150,6,25,3,{pc:["maki",25]}],["Bowl poké saumon",145,8,18,4.5,{pc:["bowl",400]}],
- ["Burger simple (fast-food)",250,13,30,9,{pc:["burger",110]}],["Cheeseburger",265,14,28,11,{pc:["burger",120]}],["Burger double steak",250,13,20,13,{pc:["burger",215]}],
+ ["Burger simple (fast-food)",250,13,30,9,{pc:["burger",110]}],["Cheeseburger",262,13.7,25.4,11.4,{pc:["burger",120]}],["Burger double steak",250,13,20,13,{pc:["burger",215]}],
  ["Tacos français",240,10,24,11,{pc:["tacos M",400]}],["Kebab sandwich complet",230,11,22,11,{pc:["kebab",450]}],["Sandwich jambon-beurre",270,11,33,10,{pc:["sandwich",220]}],
  ["Panini",260,11,30,10,{pc:["panini",230]}],["Croque-monsieur",260,13,23,13,{pc:["croque",150]}],["Quiche lorraine",270,9,18,18,{pc:["part",150]}],
  ["Wrap poulet",210,11,24,8,{pc:["wrap",200]}],["Salade César",150,9,6,10,{pc:["portion",300]}],["Hot-dog",290,10,25,17,{pc:["hot-dog",130]}],["Soupe miso",25,2,2,1,{u:"ml",pc:["bol",250]}],
@@ -431,9 +444,24 @@ const FOODS=[
  ["Soda zéro",0.5,0,0,0,{u:"ml",pc:["canette",330]}],["Jus de pomme",45,0.1,11,0.1,{u:"ml",pc:["verre",200]}],["Boisson énergisante",45,0,11,0,{u:"ml",pc:["canette",250]}],
  ["Thé glacé",30,0,7,0,{u:"ml",pc:["verre",250]}],["Café noir",2,0.1,0,0,{u:"ml",pc:["tasse",100]}],["Café au lait",30,1.6,2.4,1,{u:"ml",pc:["tasse",200]}],
  ["Chocolat chaud",80,3,11,2.5,{u:"ml",pc:["tasse",250]}],["Smoothie aux fruits",55,0.6,12,0.3,{u:"ml",pc:["verre",250]}],["Lait chocolaté",75,3.2,10,2,{u:"ml",pc:["brique",200]}],
- ["Boisson isotonique",25,0,6,0,{u:"ml",pc:["bouteille",500]}]
+ ["Boisson isotonique",25,0,6,0,{u:"ml",pc:["bouteille",500]}],
+ ["Kebab salade tomate sauce barbecue",194,10,23,6.5,{pc:["kebab",400]}],["Kebab salade tomate sauce blanche",207,10.1,20.3,9.2,{pc:["kebab",400]}],
+ ["Kebab sauce barbecue avec frites dedans",217,8.7,26.4,8.2,{pc:["kebab",500]}],["Kebab galette (dürüm)",222,11,23,9.5,{pc:["galette",380]}],["Assiette kebab frites salade",224,8.2,17,13.5,{pc:["assiette",540]}],
+ ["Burger maison (steak 5 %, cheddar)",187,15.2,16.3,6.7,{pc:["burger",210]}],["Burger bacon cheddar",270,14.5,21,14,{pc:["burger",220]}],["Burger poulet croustillant",250,12,26,11,{pc:["burger",200]}],["Burger poisson pané",250,10.5,27,11,{pc:["burger",140]}],
+ ["Pizza 4 fromages",265,12,27,12,{pc:["pizza entière",450]}],["Pizza reine (jambon, champignons)",216,8.9,27.8,7.2,{pc:["pizza entière",450]}],["Pizza pepperoni",260,11,28,11.5,{pc:["pizza entière",450]}],
+ ["Pizza poulet barbecue",235,11.5,29,8,{pc:["pizza entière",480]}],["Pizza kebab",240,10.3,24.3,11,{pc:["pizza entière",480]}],["Pizza margherita (entière)",240,10,30,9,{pc:["pizza entière",400]}],
+ ["Tacos poulet curry",215,11,23,8.5,{pc:["tacos M",400]}],["Tacos viande hachée",235,11,22,11.5,{pc:["tacos M",400]}],["Naan poulet fromage",265,12,31,10,{pc:["naan",300]}],["Sandwich américain (steak, frites)",245,10,28,10,{pc:["sandwich",450]}],
+ ["Sandwich poulet crudités mayonnaise",258,10.1,34.1,8.5,{pc:["sandwich",250]}],["Sandwich thon crudités",225,9.5,24.4,9.6,{pc:["sandwich",230]}],["Tenders de poulet",255,18,17,13,{pc:["tender",45]}],["Ailes de poulet épicées",250,22,5,16,{pc:["aile",35]}],
+ ["Fish and chips",230,10,22,11,{pc:["assiette",400]}],["Steak frites",225,13,20,10,{pc:["assiette",350]}],["Poulet rôti frites",210,14,18,9,{pc:["assiette",380]}],
+ ["Poulet riz brocoli",125,13,14,1.8,{pc:["assiette",450]}],["Saumon riz légumes",140,9.5,14,5,{pc:["assiette",420]}],["Salade de pâtes",160,6,20,6,{pc:["bol",300]}],
+ ["Bœuf bourguignon",120,12,4,6,{pc:["assiette",350]}],["Blanquette de veau et riz",130,9,12,5,{pc:["assiette",400]}],["Tartiflette",175,7.5,12,11,{pc:["portion",350]}],["Gratin dauphinois",140,3.5,13,8,{pc:["portion",250]}],
+ ["Poulet yassa et riz",150,9,17,5,{pc:["assiette",420]}],["Mafé poulet et riz",175,9,17,8,{pc:["assiette",420]}],["Thiéboudiène",155,8,20,5,{pc:["assiette",420]}],["Tajine de poulet",110,10,8,4,{pc:["assiette",400]}],
+ ["Butter chicken et riz",165,8.5,17,7,{pc:["assiette",420]}],["Pad thaï poulet",155,8,20,5,{pc:["assiette",350]}],["Bo bun bœuf",125,7,16,3.5,{pc:["bol",500]}],["Ramen porc",90,5.5,10,3,{pc:["bol",600]}],
+ ["Sushi saumon",155,8,23,3.5,{pc:["sushi",30]}],["Nem poulet",230,9,22,12,{pc:["nem",60]}],["Samoussa bœuf",258,9,28,12,{pc:["samoussa",35]}],
+ ["Sauce barbecue",150,1,35,0.3,{pc:["c. à soupe",17]}],["Sauce blanche (kebab)",280,1.5,7.5,27,{pc:["c. à soupe",15]}],["Sauce algérienne",380,1,12,36,{pc:["c. à soupe",15]}],["Sauce samouraï",500,1,8,51,{pc:["c. à soupe",15]}]
 ].map((a,i)=>({id:"b"+i,n:a[0],k:a[1],p:a[2],g:a[3],f:a[4],u:(a[5]&&a[5].u)||"g",pc:(a[5]&&a[5].pc)||null}));
 
+const DISH_NAMES=new Set(FOODS.map(f=>f.n).filter((n,i,A)=>n==="Pizza (moyenne)"||(i>=A.indexOf("Pizza margherita")&&i<=A.indexOf("Soupe miso"))||(i>=A.indexOf("Kebab salade tomate sauce barbecue")&&i<A.indexOf("Sauce barbecue"))));
 const MEALS=[["pdj","Petit-déj"],["dej","Déjeuner"],["col","Collation"],["din","Dîner"]];
 const METRICS={kcal:{l:"Calories",u:"kcal",c:"var(--kcal)",gk:"kcal"},p:{l:"Protéines",u:"g",c:"var(--prot)",gk:"p"},g:{l:"Glucides",u:"g",c:"var(--carb)",gk:"g"},f:{l:"Lipides",u:"g",c:"var(--fat)",gk:"f"},w:{l:"Eau",u:"L",c:"var(--water)",gk:"w"}};
 const LS="carnet-macros-v1";
@@ -534,7 +562,7 @@ function renderDay(){
       <div class="plist"><div><i style="background:var(--kcal)"></i><span>Calories</span><b>${fmt(t.kcal)} kcal</b></div>
         <div><i style="background:var(--water)"></i><span>Eau</span><b>${L(t.w)} L</b></div>
         <div><i style="background:var(--fat)"></i><span>Aliments</span><b>${dNum}</b></div>
-        <div><i style="background:var(--carb)"></i><span>Séance</span><b>${S.train[cur]?"Faite":"Non"}</b></div></div></div></section>
+        <div><i style="background:var(--carb)"></i><span>Séance</span><b>${S.train[cur]?(seanceOf(cur)===SNONE?"Faite":esc(seanceOf(cur)[1].replace(/ \/ /g,"/\u200b"))):"Non"}</b></div></div></div></section>
   <section class="gl-card cgoal"><div class="r"><h2>Objectif calories</h2><span class="sd">${fmt(t.kcal)} / ${fmt(G.kcal)}</span></div>
     <div class="big"${left<0?' style="color:var(--danger)"':""}>${fmt(Math.abs(left))} <small>kcal ${left>=0?"restantes":"en trop"}</small></div>${bar(t.kcal,G.kcal,"prot")}</section>
   <div class="macs">${macs}</div>
@@ -713,7 +741,8 @@ function renderSheetBody(){
       :`<div class="card small muted">Aucun repas favori pour l’instant. Sur l’écran du jour, sous un repas rempli, touche <b>★ Enregistrer en favori</b>. Il apparaîtra ici.</div>`;
     b.querySelectorAll("[data-fv]").forEach(x=>x.onclick=()=>{const fa=S.settings.favs.find(y=>y.id===x.dataset.fv);if(!fa)return;fa.items.forEach(i=>addEntry(i));commit();toast("Ajouté : "+fa.n)});
   }else if(sh.mode==="base"){
-    b.innerHTML=`<div class="field"><label for="fq">Rechercher un aliment</label><input class="inp" id="fq" type="search" autocomplete="off" placeholder="poulet, riz, banane…" value="${esc(sh.q)}"></div><div id="selBox"></div><div id="fList"></div>`;
+    b.innerHTML=`<div class="field"><label for="fq">Rechercher un aliment</label><input class="inp" id="fq" type="search" autocomplete="off" placeholder="poulet, riz, banane…" value="${esc(sh.q)}"></div><div class="seg" id="catSeg"><button data-c="" aria-pressed="${!sh.dishOnly}">Tous les aliments</button><button data-c="1" aria-pressed="${!!sh.dishOnly}">Plats et fast-food</button></div><div id="selBox"></div><div id="fList"></div>`;
+    $("#catSeg").querySelectorAll("button").forEach(x=>x.onclick=()=>{sh.dishOnly=!!x.dataset.c;$("#catSeg").querySelectorAll("button").forEach(y=>y.setAttribute("aria-pressed",String(y===x)));renderFList()});
     $("#fq").oninput=e=>{sh.q=e.target.value;renderFList()};
     renderSel();renderFList();
   }else if(sh.mode==="ia"){
@@ -743,7 +772,7 @@ function renderSheetBody(){
 function scannedFoods(){return Object.values(S.settings.scanned||{}).map(x=>({id:"s"+x.code,n:x.n,k:x.k,p:x.p,g:x.g,f:x.f,u:x.u||"g",pc:x.pc||null,scanned:true}))}
 function allFoods(){return S.settings.custom.map(c=>({id:c.id,n:c.n,custom:true,q:c.q,k:c.k,p:c.p,g:c.g,f:c.f||0})).concat(scannedFoods(),FOODS)}
 function renderFList(){
-  const q=norm(sh.q.trim());const all=allFoods().filter(f=>!q||q.split(/\s+/).every(w=>norm(f.n).includes(w)));
+  const q=norm(sh.q.trim());const all=allFoods().filter(f=>(!sh.dishOnly||DISH_NAMES.has(f.n))&&(!q||q.split(/\s+/).every(w=>norm(f.n).includes(w))));
   const box=$("#fList");if(!box)return;
   const rawQ=sh.q.trim(),onl=rawQ.length>=3?`<button class="ghost" id="onBtn" style="width:100%">Chercher « ${esc(rawQ)} » en ligne (Open Food Facts)</button><div id="onBox"></div>`:"";
   if(!all.length){box.innerHTML=`<div class="card small muted">Aucun aliment trouvé dans la base. ${rawQ.length>=3?"Cherche-le en ligne, ou ajoute-le avec l’onglet <b>Manuel</b>.":"Ajoute-le avec l’onglet <b>Manuel</b>."}</div>${onl}`;bindOnline(rawQ);return}
@@ -979,7 +1008,14 @@ let calM=null,calY=null,tView="year",closeArmed=false;
 const MOIS=["Janv.","Févr.","Mars","Avr.","Mai","Juin","Juil.","Août","Sept.","Oct.","Nov.","Déc."];
 const isActive=k=>!S.trainMeta.start||k>=S.trainMeta.start;
 const isOn=k=>!!S.train[k]&&isActive(k);
-function toggleTrain(k){if(k>todayKey()||!isActive(k))return;if(S.train[k])delete S.train[k];else S.train[k]=true;cache()}
+const SEANCES=[["db","Dos / biceps","#2473B8"],["pet","Pecs / épaules / triceps","#CF4330"],["ja","Jambes / abdos","#7A4FC0"],["bta","Biceps / triceps / avant-bras","#A35F00"],["dpe","Dos / pecs / épaules","#177A68"],["ca","Cardio","#BE2F78"]];
+const SNONE=["x","Séance sans précision","#66746F"];
+const seanceOf=k=>{const v=S.train[k];return v?SEANCES.find(x=>x[0]===v)||SNONE:null};
+function setSeance(k,id){if(k>todayKey()||!isActive(k))return;if(id)S.train[k]=id;else delete S.train[k];cache()}
+function countTypes(from,to){const c={};for(const k of trainKeys())if((!from||k>=from)&&(!to||k<=to)){const id=seanceOf(k)[0];c[id]=(c[id]||0)+1}return c}
+const typeRows=c=>SEANCES.concat(c.x?[SNONE]:[]).map(x=>[x,c[x[0]]||0]);
+const seancePick=k=>`<div class="sp">${SEANCES.map(x=>`<button data-s="${x[0]}" aria-pressed="${S.train[k]===x[0]}"><i style="background:${x[2]}"></i>${x[1]}</button>`).join("")}</div>`;
+let trainOpen=false;
 const trainKeys=()=>Object.keys(S.train).filter(k=>S.train[k]).sort();
 function liveTotal(){const st=S.trainMeta.start;return trainKeys().filter(k=>!st||k>=st).length}
 function shortDate(k){return dateOf(k).toLocaleDateString("fr-FR",{day:"numeric",month:"short",year:"numeric"})}
@@ -991,20 +1027,37 @@ function closePlan(){
 }
 function closeYear(){
   const c=closePlan(),st=S.trainMeta.start;
-  S.trainMeta.archive.push({label:c.label,total:c.total,from:c.from,to:c.to,closedAt:new Date().toISOString(),prevStart:st});
+  S.trainMeta.archive.push({types:countTypes(c.from,c.to),label:c.label,total:c.total,from:c.from,to:c.to,closedAt:new Date().toISOString(),prevStart:st});
   S.trainMeta.start=c.next;cache();
 }
 function undoClose(){const a=S.trainMeta.archive.pop();if(!a)return;S.trainMeta.start=a.prevStart||null;cache()}
 function todayCard(){
   const t0=todayKey(),on=isOn(t0),act=isActive(t0);
-  return`<div class="train"><svg class="db" viewBox="0 0 150 70" aria-hidden="true" fill="#fff"><rect x="40" y="29" width="70" height="12" rx="4"/><rect x="24" y="8" width="16" height="54" rx="6"/><rect x="110" y="8" width="16" height="54" rx="6"/><rect x="8" y="17" width="14" height="36" rx="6"/><rect x="128" y="17" width="14" height="36" rx="6"/></svg><div><div class="tt">Aujourd’hui</div><div class="ts">${!act?"Année clôturée. Le nouveau compteur démarre demain.":on?"Séance enregistrée, bien joué":esc(longLabel(t0))+" · touche le bouton après ta séance"}</div></div><button class="tgl" id="trainTgl" aria-pressed="${on}" ${act?"":"disabled"}>${on?"✓ Séance faite":"Séance faite"}</button></div>`;
+  return`<div class="train"><svg class="db" viewBox="0 0 150 70" aria-hidden="true" fill="#fff"><rect x="40" y="29" width="70" height="12" rx="4"/><rect x="24" y="8" width="16" height="54" rx="6"/><rect x="110" y="8" width="16" height="54" rx="6"/><rect x="8" y="17" width="14" height="36" rx="6"/><rect x="128" y="17" width="14" height="36" rx="6"/></svg><div><div class="tt">Aujourd’hui</div><div class="ts">${!act?"Année clôturée. Le nouveau compteur démarre demain.":trainOpen?"Quelle séance as-tu faite ?":on?esc(seanceOf(t0)[1]):esc(longLabel(t0))+" · touche le bouton après ta séance"}</div></div><button class="tgl" id="trainTgl" aria-pressed="${on}" aria-expanded="${trainOpen}" ${act?"":"disabled"}>${on?"✓ Séance faite":"Séance faite"}</button>${trainOpen&&act?seancePick(t0)+(on?`<button class="spx" data-s="">Retirer la séance</button>`:""):on?`<button class="spx" id="trainChg">Changer de séance</button>`:""}</div>`;
 }
-function bindToday(re){const b=$("#trainTgl");if(b)b.onclick=()=>{toggleTrain(todayKey());re()}}
+function bindToday(re){
+  const flip=()=>{trainOpen=!trainOpen;re()};const b=$("#trainTgl");if(b)b.onclick=flip;const c=$("#trainChg");if(c)c.onclick=flip;
+  document.querySelectorAll(".train [data-s]").forEach(x=>x.onclick=()=>{const id=x.dataset.s;setSeance(todayKey(),id);trainOpen=false;re();toast(id?"Séance enregistrée : "+seanceOf(todayKey())[1]:"Séance retirée")});
+}
+function openSeance(k){
+  const cur0=S.train[k]&&seanceOf(k);
+  sh={fav:true,ia:{ctl:null}};
+  $("#sheetRoot").innerHTML=`<div class="sheet-bg" id="shBg"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="Choisir la séance"><div class="sheet-in">
+    <div class="sh-top"><div class="sh-row"><div><div class="eyebrow">${esc(longLabel(k))}</div><div class="small muted">${cur0?esc(cur0[1]):"Aucune séance"}</div></div><button class="ghost" id="shClose">Fermer</button></div></div>
+    <div class="sh-body">${seancePick(k)}${cur0?`<button class="linkbtn danger" data-s="">Retirer la séance</button>`:""}</div></div></div>`;
+  document.body.style.overflow="hidden";$("#shBg").onclick=closeSheet;$("#shClose").onclick=closeSheet;
+  document.querySelectorAll(".sheet [data-s]").forEach(x=>x.onclick=()=>{setSeance(k,x.dataset.s);closeSheet();renderMonth()});
+}
 function trainHead(){
   return`<h1>Entraînement</h1><div class="seg" id="tSeg"><button data-v="year" aria-pressed="${tView!=="arch"}">Calendrier</button><button data-v="arch" aria-pressed="${tView==="arch"}">Bilans</button></div>`;
 }
 function bindHead(){document.querySelectorAll("#tSeg button").forEach(b=>b.onclick=()=>{tView=b.dataset.v;closeArmed=false;renderTrain();window.scrollTo(0,0)})}
-function totalBox(){const st=S.trainMeta.start;return`<div class="total"><div><span>Jours d’entraînement au total</span><div class="small muted" style="margin-top:4px">${st?"Depuis le "+esc(shortDate(st)):"Depuis le début"}</div></div><b>${fmt(liveTotal())}</b></div>`}
+function totalBox(){
+  const st=S.trainMeta.start,c=countTypes(st),rows=typeRows(c),mx=Math.max(1,...rows.map(r=>r[1]));
+  return`<section class="card"><h2>Mes séances</h2><div class="small muted">${st?"Depuis le "+esc(shortDate(st)):"Depuis le début"}</div>
+    <div class="tys">${rows.map(([x,n])=>`<div class="ty"><span>${x[1]}</span><b>${fmt(n)}</b><div class="tb"><i style="width:${n/mx*100}%;background:${x[2]}"></i></div></div>`).join("")}</div>
+    <div class="total in"><span>Total</span><b>${fmt(liveTotal())}</b></div></section>`}
+const legend=()=>`<div class="leg">${typeRows(countTypes(S.trainMeta.start)).map(([x])=>`<span><i style="background:${x[2]}"></i>${x[1]}</span>`).join("")}</div>`;
 function newYearBanner(){
   const t0=todayKey(),ks=trainKeys(),st=S.trainMeta.start;const from=st||ks[0];
   if(!from||from.slice(0,4)>=t0.slice(0,4)||!liveTotal())return"";
@@ -1018,13 +1071,14 @@ function renderTrain(){
   for(let m=1;m<=12;m++){
     const mk=calY+"-"+z(m),first=new Date(calY,m-1,1),n=new Date(calY,m,0).getDate(),lead=(first.getDay()+6)%7;
     let g="",cnt=0;for(let i=0;i<lead;i++)g+=`<i class="x"></i>`;
-    for(let d=1;d<=n;d++){const k=mk+"-"+z(d),on=isOn(k);if(on)cnt++;g+=`<i class="${on?"on":""}${k===t0?" t":""}">${d}</i>`}
+    for(let d=1;d<=n;d++){const k=mk+"-"+z(d),on=isOn(k);if(on)cnt++;g+=`<i class="${on?"on":""}${k===t0?" t":""}"${on?` style="background:${seanceOf(k)[2]}"`:""}>${d}</i>`}
     months+=`<button class="mm${mk===t0.slice(0,7)?" cur":""}" data-m="${mk}" aria-label="${esc(cap(first.toLocaleDateString("fr-FR",{month:"long",year:"numeric"})))}, ${cnt} séance${cnt>1?"s":""}"><div class="mm-h"><b>${MOIS[m-1]}</b><span>${cnt?cnt+" j":""}</span></div><div class="mg">${g}</div></button>`;
   }
   const yTot=trainKeys().filter(k=>k.startsWith(calY+"-")&&isActive(k)).length,yArch=trainKeys().filter(k=>k.startsWith(calY+"-")&&!isActive(k)).length;
   $("#app").innerHTML=trainHead()+newYearBanner()+todayCard()+`
   <section class="card" style="display:flex;flex-direction:column;gap:12px">
     <div class="cal-nav"><button class="iconbtn" id="yPrev" aria-label="Année précédente">‹</button><h2>${calY}</h2><button class="iconbtn" id="yNext" aria-label="Année suivante" ${calY>=Number(t0.slice(0,4))?"disabled":""}>›</button></div>
+    ${legend()}
     <div class="yr">${months}</div>
     <p class="small muted" style="margin:0">${yTot} jour${yTot>1?"s":""} d’entraînement en ${calY}${yArch?` · ${yArch} déjà rangé${yArch>1?"s":""} dans les Bilans`:""}. Touche un mois pour l’ouvrir et corriger un jour.</p>
   </section>`+totalBox();
@@ -1040,27 +1094,27 @@ function renderMonth(){
   let cells=["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"].map(d=>`<div class="wd">${d}</div>`).join(""),cnt=0;
   for(let i=0;i<lead;i++)cells+=`<div class="cd empty" aria-hidden="true"></div>`;
   for(let d=1;d<=nDays;d++){const k=calM+"-"+z(d);const on=isOn(k);if(on)cnt++;
-    cells+=`<button class="cd${on?" on":""}${k===t0?" today":""}" data-k="${k}" ${k>t0||!isActive(k)?"disabled":""} aria-pressed="${on}" aria-label="${esc(longLabel(k))}${on?", séance faite":""}">${d}</button>`}
+    cells+=`<button class="cd${on?" on":""}${k===t0?" today":""}" data-k="${k}" ${k>t0||!isActive(k)?"disabled":""} aria-label="${esc(longLabel(k))}${on?", "+seanceOf(k)[1]:""}"${on?` style="background:${seanceOf(k)[2]}"`:""}>${d}</button>`}
   const thisMonth=t0.slice(0,7);
   $("#app").innerHTML=trainHead()+todayCard()+`
   <button class="linkbtn" id="backYear" style="align-self:flex-start">‹ Retour à l’année ${y}</button>
   <section class="card" style="display:flex;flex-direction:column;gap:12px">
     <div class="cal-nav"><button class="iconbtn" id="calPrev" aria-label="Mois précédent">‹</button><h2>${esc(title)}</h2><button class="iconbtn" id="calNext" aria-label="Mois suivant" ${calM>=thisMonth?"disabled":""}>›</button></div>
-    <div class="cal">${cells}</div>
-    <p class="small muted" style="margin:0">${cnt} jour${cnt>1?"s":""} ce mois-ci. Touche un jour pour l’allumer ou l’éteindre.</p>
+    <div class="cal">${cells}</div>${legend()}
+    <p class="small muted" style="margin:0">${cnt} jour${cnt>1?"s":""} ce mois-ci. Touche un jour pour choisir, changer ou retirer la séance.</p>
   </section>`+totalBox();
   bindHead();bindToday(renderMonth);
   const shift=n=>{const d=new Date(y,m-1+n,1);calM=d.getFullYear()+"-"+z(d.getMonth()+1);calY=d.getFullYear();renderMonth()};
   $("#calPrev").onclick=()=>shift(-1);$("#calNext").onclick=()=>{if(calM<thisMonth)shift(1)};
   $("#backYear").onclick=()=>{calY=y;tView="year";renderTrain()};
-  document.querySelectorAll(".cd[data-k]").forEach(b=>b.onclick=()=>{toggleTrain(b.dataset.k);renderMonth()});
+  document.querySelectorAll(".cd[data-k]").forEach(b=>b.onclick=()=>openSeance(b.dataset.k));
 }
 function renderArch(){
   const t0=todayKey(),st=S.trainMeta.start,ks=trainKeys(),arch=S.trainMeta.archive,live=liveTotal();
   const from=st||ks[0]||t0,cp=closePlan();
-  const rows=[{label:t0.slice(0,4)+(st&&st.slice(0,4)<t0.slice(0,4)?"":"")+" (en cours)",total:live,from,to:t0,live:true}].concat(arch.slice().reverse());
+  const rows=[{types:countTypes(st),label:t0.slice(0,4)+(st&&st.slice(0,4)<t0.slice(0,4)?"":"")+" (en cours)",total:live,from,to:t0,live:true}].concat(arch.slice().reverse());
   const max=Math.max(1,...rows.map(r=>r.total));
-  const list=rows.map(r=>`<div class="arow${r.live?" live":""}"><div class="an">${esc(r.label)}</div><div class="av">${fmt(r.total)}</div><div class="ap">${r.live?(st?"Depuis le "+esc(shortDate(st)):"Depuis le début"):"Du "+esc(shortDate(r.from))+" au "+esc(shortDate(r.to))}</div><div class="ab"><span style="width:${r.total/max*100}%"></span></div></div>`).join("");
+  const list=rows.map(r=>`<div class="arow${r.live?" live":""}"><div class="an">${esc(r.label)}</div><div class="av">${fmt(r.total)}</div><div class="ap">${r.live?(st?"Depuis le "+esc(shortDate(st)):"Depuis le début"):"Du "+esc(shortDate(r.from))+" au "+esc(shortDate(r.to))}</div><div class="ab"><span style="width:${r.total/max*100}%"></span></div>${r.types&&r.total?`<div class="ap" style="grid-column:1/-1">${typeRows(r.types).filter(t=>t[1]).map(([x,n])=>esc(x[1])+" : "+n).join(" · ")}</div>`:""}</div>`).join("");
   const last=arch[arch.length-1];
   $("#app").innerHTML=trainHead()+`
   <section class="card"><h2>Bilans par année</h2><p class="small muted" style="margin:4px 0 6px">Nombre de jours d’entraînement par période. La barre compare les années entre elles.</p><div class="arch">${list}</div></section>
